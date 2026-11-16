@@ -13,7 +13,7 @@ const TZ = 'Europe/Madrid';
  *  - MENOR: sólo diseño (formato, colores, fórmulas, paneles): la hoja lo reaplica sola.
  *  - PARCHE: arreglo de código que no toca la hoja.
  */
-const VERSION = '10.0.0';
+const VERSION = '10.1.0';
 
 const HOJA = {
   ALB: 'Albaranes', TRAB: 'Trabajos', PIEZAS: 'Piezas', ABONOS: 'Abonos', CUADRE: 'Cuadre RM', COCHES: 'Coches', RESUMEN: 'Resumen',
@@ -117,10 +117,26 @@ const CUADRE = {
 };
 
 const ESTADOS_ABONO = ['Abonada', 'Abonada (a mano)', 'Sin abonar', 'Sin solicitar'];
-// Colores de estado, los mismos en todas las pestañas: vivos, distinguibles también con daltonismo (protanopía,
-// deuteranopía y tritanopía) y legibles con texto negro. gris = columna calculada.
+// Colores de estado, los mismos en todas las pestañas: suaves, legibles con texto negro y comprobados para daltonismo
+// (protanopía, deuteranopía y tritanopía: ΔE ≥ 11 entre cualquier pareja). gris = columna calculada.
 const COLORES = {
-  cabecera: '#1f3a5f', gris: '#efefef',
-  ok: '#00e5ff', info: '#b388ff', resaltado: '#ffff00', aviso: '#ff9100', error: '#ff1744',
-  rm: '#00e5ff', otros: '#b388ff',  // Proveedor en Albaranes
+  gris: '#f1f3f4',
+  ok: '#5aa9e6', info: '#94dcd0', resaltado: '#ffe680', aviso: '#ffa040', error: '#e8606a',
+  rm: '#5aa9e6', otros: '#94dcd0',  // Proveedor en Albaranes
 };
+
+// Pestañas por grupo: color de la pestaña y, más oscuro, el de sus cabeceras (texto blanco). Azul y naranja se distinguen
+// también con daltonismo.
+const GRUPOS = {
+  taller: { pestana: '#3a86d4', cabecera: '#1e4e8c' },
+  rm: { pestana: '#f28c28', cabecera: '#9a4a0b' },
+  resumen: { pestana: '#2ba58f', cabecera: '#16675a' },
+  sistema: { pestana: '#8a8f98', cabecera: '#3f4650' },
+};
+const GRUPO_HOJA = {
+  [HOJA.ALB]: 'taller', [HOJA.TRAB]: 'taller', [HOJA.PIEZAS]: 'taller', [HOJA.COCHES]: 'taller',
+  [HOJA.ABONOS]: 'rm', [HOJA.CUADRE]: 'rm', [HOJA.FACT]: 'rm', [HOJA.LINEAS]: 'rm',
+  [HOJA.RESUMEN]: 'resumen', [HOJA.CONFIG]: 'sistema', [HOJA.REG]: 'sistema', [HOJA.DIAG]: 'sistema',
+};
+function grupo_(nombre) { return GRUPOS[GRUPO_HOJA[nombre] || 'sistema']; }
+function colorCab_(nombre) { return grupo_(nombre).cabecera; }

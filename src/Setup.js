@@ -42,6 +42,7 @@ function aplicarDiseno_() {
   prepararTablas_(crono);
   montarAbonos_(); crono.paso('Abonos');
   montarResumen_(); crono.paso('Resumen');
+  ORDEN_HOJAS.forEach(n => hoja_(n).setTabColor(grupo_(n).pestana));
   instalarTriggers_(); crono.paso('triggers');
   log_('INFO', 'aplicarDiseno', '', crono.fin());
 }
@@ -84,7 +85,7 @@ function crearHojasQueFalten_() {
 
 function estiloCabecera_(sh, n, filaCab) {
   filaCab = filaCab || 1;
-  sh.getRange(filaCab, 1, 1, n).setBackground(COLORES.cabecera).setFontColor('#ffffff').setFontWeight('bold').setVerticalAlignment('middle').setWrap(true);
+  sh.getRange(filaCab, 1, 1, n).setBackground(colorCab_(sh.getName())).setFontColor('#ffffff').setFontWeight('bold').setVerticalAlignment('middle').setWrap(true);
   fijarFilas_(sh, filaCab);  // deja fijo también lo que haya encima (el panel de resumen, si lo hay)
 }
 
@@ -401,9 +402,9 @@ function panelResumenTrabajos_(sh, n, l, fc) {
   // insertado una columna (p. ej. Quincena), el título combinado ha crecido y combinar sólo una parte daría error.
   sh.getRange(1, 1, fc - 1, sh.getMaxColumns()).breakApart().clearContent().clearFormat().clearDataValidations();
   sh.getRange(1, 1, 1, cols.length).merge().setValue('Resumen (según filtro)')
-    .setBackground(COLORES.cabecera).setFontColor('#ffffff').setFontWeight('bold').setHorizontalAlignment('center');
+    .setBackground(colorCab_(sh.getName())).setFontColor('#ffffff').setFontWeight('bold').setHorizontalAlignment('center');
   sh.getRange(2, 1, 1, cols.length).setValues([cols.map(c => c[0])])
-    .setBackground(COLORES.cabecera).setFontColor('#ffffff').setFontWeight('bold').setWrap(true).setHorizontalAlignment('center');
+    .setBackground(colorCab_(sh.getName())).setFontColor('#ffffff').setFontWeight('bold').setWrap(true).setHorizontalAlignment('center');
   cols.forEach(([, formula, fmt], i) => sh.getRange(3, 1 + i).setValue(loc_(formula)).setNumberFormat(fmt));
   sh.getRange(3, 1, 1, cols.length).setHorizontalAlignment('center').setBackground(COLORES.gris);
 }
@@ -499,7 +500,7 @@ function montarTablaAbonos_() {
   if (cabRango.getValues()[0].every(x => x === '' || x == null)) cabRango.setValues([ct]);
   _colsAbonos = null;
   const c = colsAbonos_();
-  cabRango.setBackground(COLORES.cabecera).setFontColor('#ffffff').setFontWeight('bold').setWrap(true).setVerticalAlignment('middle');
+  cabRango.setBackground(colorCab_(sh.getName())).setFontColor('#ffffff').setFontWeight('bold').setWrap(true).setVerticalAlignment('middle');
   const n = fin - tb + 1, col = k => sh.getRange(tb, c[k], n, 1);
   sh.getRange(tb, 1, n, ct.length).clearDataValidations();
   ['fechaAbono', 'fechaSolicitud'].forEach(k => col(k).setNumberFormat(FMT.fecha));
@@ -536,7 +537,7 @@ function montarCuadre_() {
   sh.getRange(1, 1).setValue('Año').setFontWeight('bold').setHorizontalAlignment('right');
   sh.getRange(C.celdaAnio).setValue(anio).setFontWeight('bold').setBackground(COLORES.resaltado).setNumberFormat('0');
   const A = '$B$1';
-  sh.getRange(C.filaCab, 1, 1, cab.length).setValues([cab]).setBackground(COLORES.cabecera).setFontColor('#ffffff').setFontWeight('bold').setWrap(true).setVerticalAlignment('middle');
+  sh.getRange(C.filaCab, 1, 1, cab.length).setValues([cab]).setBackground(colorCab_(sh.getName())).setFontColor('#ffffff').setFontWeight('bold').setWrap(true).setVerticalAlignment('middle');
   const col = k => `Abonos!$${letraAbonos_(k)}:$${letraAbonos_(k)}`, ESTADO_ = col('estado'), CONIVA_ = col('conIva'), DIAS_ = col('dias'), FECHA_ = col('fechaAbono');
   for (let k = 0; k < C.filas; k++) {
     const r = ini + k, mes = Math.floor(k / 2) + 1, q = (k % 2) + 1;
@@ -556,7 +557,7 @@ function montarCuadre_() {
   sh.getRange(ini, 3, C.filas, 4).setNumberFormat(FMT.euro).setBackground(COLORES.gris);
   [60, 75, 120, 120, 120, 100, 20, 170, 90].forEach((w, i) => ancho_(sh, i + 1, w));
 
-  sh.getRange(1, pc, 1, 2).merge().setValue('Pendientes de RM').setBackground(COLORES.cabecera).setFontColor('#ffffff').setFontWeight('bold').setHorizontalAlignment('center');
+  sh.getRange(1, pc, 1, 2).merge().setValue('Pendientes de RM').setBackground(colorCab_(sh.getName())).setFontColor('#ffffff').setFontWeight('bold').setHorizontalAlignment('center');
   sh.getRange(2, pc, 5, 2).setValues([
     ['Piezas sin abonar', loc_(`=COUNTIF(${ESTADO_},"Sin abonar")`)],
     ['Importe pendiente', loc_(`=SUMIF(${ESTADO_},"Sin abonar",${CONIVA_})`)],

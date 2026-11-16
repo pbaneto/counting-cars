@@ -70,7 +70,7 @@ function diagnostico() {
 function escribirDiagnostico_(problemas, ss) {
   let sh = ss.getSheetByName(HOJA.DIAG) || ss.insertSheet(HOJA.DIAG);
   sh.clear();
-  sh.getRange(1, 1, 1, 4).setValues([['Gravedad', 'Pestaña', 'Fila', 'Problema']]).setBackground(COLORES.cabecera).setFontColor('#ffffff').setFontWeight('bold');
+  sh.getRange(1, 1, 1, 4).setValues([['Gravedad', 'Pestaña', 'Fila', 'Problema']]).setBackground(colorCab_(sh.getName())).setFontColor('#ffffff').setFontWeight('bold');
   sh.setFrozenRows(1);
   const orden = { ERROR: 0, AVISO: 1, INFO: 2 };
   problemas.sort((a, b) => orden[a[0]] - orden[b[0]]);
@@ -85,7 +85,7 @@ function escribirDiagnostico_(problemas, ss) {
     sh.getRange(2, 1, filas.length, 1).setBackgrounds(problemas.map(p => [col[p[0]]]));
   } else sh.getRange(2, 1).setValue('✔ Sin problemas');
   sh.setColumnWidth(1, 80); sh.setColumnWidth(2, 110); sh.setColumnWidth(3, 110); sh.setColumnWidth(4, 800);
-  sh.setTabColor('#cc0000');
+  sh.setTabColor(COLORES.error);
 }
 
 /** Comprueba, sin escribir nada, que esta cuenta puede abrir la hoja, las carpetas de Drive y que hay API key. Muestra el informe en el registro de ejecución (editor) o en un cuadro (hoja). */

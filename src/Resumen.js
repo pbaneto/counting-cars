@@ -29,13 +29,13 @@ function montarResumen_() {
   sh.getCharts().forEach(c => sh.removeChart(c));
   sh.getRange('A1').setValue('Resumen').setFontSize(16).setFontWeight('bold');
 
-  const estiloCab = (fila, n) => sh.getRange(fila, 1, 1, n).setBackground(COLORES.cabecera).setFontColor('#ffffff').setFontWeight('bold').setWrap(true).setVerticalAlignment('middle');
+  const estiloCab = (fila, n) => sh.getRange(fila, 1, 1, n).setBackground(colorCab_(sh.getName())).setFontColor('#ffffff').setFontWeight('bold').setWrap(true).setVerticalAlignment('middle');
   const titAnio = (fila, anio) => sh.getRange(fila, 1).setValue(anio).setFontSize(14).setFontWeight('bold').setHorizontalAlignment('left').setNumberFormat('0');
 
   // ---- Gastos fijos (tabla pequeña) ----
   const F = RES.fijos, fc = F.colBanco;
   sh.getRange(F.fila, fc, 1, 4).setValues([['Banco', 'Importe', 'Gastos', 'Importe']]);
-  sh.getRange(F.fila, fc, 1, 4).setBackground(COLORES.cabecera).setFontColor('#ffffff').setFontWeight('bold');
+  sh.getRange(F.fila, fc, 1, 4).setBackground(colorCab_(sh.getName())).setFontColor('#ffffff').setFontWeight('bold');
   const n = Math.max(d.banco.length, d.gastos.length, 4);
   for (let i = 0; i < n; i++) {
     const b = d.banco[i] || ['', ''], g = d.gastos[i] || ['', ''];
@@ -90,7 +90,11 @@ function montarResumen_() {
     const c = sh.newChart().asColumnChart()
       .addRange(sh.getRange(fCab, 1, 13, 1)).addRange(sh.getRange(fCab, colBen, 13, 1)).setNumHeaders(1)
       .setTitle(titulo).setPosition(fila, 10, 0, 0).setOption('legend', { position: 'none' })
-      .setOption('width', 640).setOption('height', 290).setOption('colors', ['#1f3a5f']).build();
+      .setOption('width', 760).setOption('height', 320).setOption('colors', [GRUPOS.resumen.pestana])
+      .setOption('series', { 0: { dataLabel: 'value', dataLabelPlacement: 'outsideEnd' } })
+      .setOption('titleTextStyle', { color: GRUPOS.resumen.cabecera, fontSize: 14, bold: true })
+      .setOption('vAxis', { gridlines: { color: '#e6e6e6' }, format: '#,##0 €' })
+      .build();
     sh.insertChart(c);
   };
   chart(`Beneficio mensual ${d.anio} (contando gastos fijos)`, RES.cabFila, RES.ini, 7, 13);
