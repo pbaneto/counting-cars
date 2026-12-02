@@ -258,18 +258,6 @@ test('procesarAlbaranes: Albaranes queda ordenada por fecha del albarán y cada 
   assert.equal(alb.ordenada, n, 'ya en orden: no se vuelve a ordenar');
 });
 
-test('migración 10.0.0: ordena por fecha del albarán lo que ya había en Albaranes', () => {
-  const e = entorno({});
-  e.run(`agregarFilas_(leerTabla_(HOJA.ALB), [
-    { 'Fecha escaneo': aFecha_('2026-10-02'), 'Fecha albarán': aFecha_('2026-10-01'), 'Proveedor': 'RM', 'Nº albarán': '600001', 'Matrícula': '1234ABC', 'Precio con IVA': 10 },
-    { 'Fecha escaneo': aFecha_('2026-10-03'), 'Fecha albarán': aFecha_('2026-08-30'), 'Proveedor': 'RM', 'Nº albarán': '600002', 'Matrícula': '1234ABC', 'Precio con IVA': 20 }])`);
-  e.run("PropertiesService.getScriptProperties().setProperty('VERSION_HOJA', '9.2.0')");
-  e.run('reiniciarCaches_(); actualizarHoja_(false)');
-  const nums = plano(tabla(e, 'Albaranes').map(f => f['Nº albarán']).filter(Boolean));
-  assert.deepEqual(nums, ['600002', '600001']);
-  assert.equal(e.run("PropertiesService.getScriptProperties().getProperty('VERSION_HOJA')"), e.run('VERSION'));
-});
-
 test('procesarAlbaranes: el mismo albarán con el nº mal leído no se duplica y su R marca la pieza del correcto', () => {
   const conR = albaranRaw({ numero_albaran: '462846', lineas: albaranRaw().lineas.map((l, i) => Object.assign({}, l, { reembolso: i === 0, manuscrito: i === 0 ? 'R' : '' })) });
   const e = entorno({ 'a1.pdf': albaranRaw(), 'a2.pdf': albaranRaw({ numero_albaran: '462846' }), 'a3.pdf': conR, 'a4.pdf': albaranRaw({ numero_albaran: '462999' }) });
@@ -348,8 +336,19 @@ test('albarán de dos hojas: «Ver PDF» enlaza las dos, en el mismo lote o en o
   assert.ok(e.run('contextoAlbaranes_().idsPdf').has(id('h2.pdf')));
   assert.ok(e.run('contextoAlbaranes_().idsPdf').has(id('h1.pdf')));
 
+  const enlaces = () => ['DAYCO6PK1090EE', 'KRAFF47054'].map(ref => e.ss.getSheetByName('Piezas').cell(2 + tabla(e, 'Piezas').findIndex(p => p['Nº albarán'] === '462446' && p['Referencia pieza'] === ref), 3));
+  const porHoja = [url('h1.pdf'), url('h2.pdf')];
   e.run('actualizarAbonos()');
-  assert.equal(e.ss.getSheetByName('Piezas').cell(2 + tabla(e, 'Piezas').findIndex(p => p['Nº albarán'] === '462446'), 3).url, url('h1.pdf'), 'Piezas enlaza la 1ª hoja');
+  assert.deepEqual(enlaces().map(x => x.url), porHoja, 'cada pieza enlaza su hoja');
+  e.run('actualizarAbonos()');
+  assert.deepEqual(enlaces().map(x => x.url), porHoja, 'y se conserva');
+
+  enlaces()[1].url = url('h1.pdf');
+  e.run("MIGRACIONES['11.0.0']()");
+  assert.deepEqual(enlaces().map(x => x.url), porHoja, 'la migración lo pone en las que ya estaban');
+  enlaces()[1].url = 'https://drive.google.com/file/d/otro/view';
+  e.run('actualizarAbonos()');
+  assert.equal(enlaces()[1].url, url('h1.pdf'), 'un enlace que no es de su albarán se cambia por la 1ª hoja');
 });
 
 test('procesarAlbaranes: R con la referencia mal leída marca la pieza del albarán en vez de crear otra; si hay duda, no marca ninguna', () => {

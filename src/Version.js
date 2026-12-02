@@ -18,7 +18,18 @@ const PROP_DISENO_PENDIENTE_ = 'DISENO_PENDIENTE';
  * versión guardada en la hoja impide que vuelva a hacer falta.
  */
 const MIGRACIONES = {
-  '10.0.0': () => ordenarAlbaranes_(),
+  // Piezas de las 2ªs hojas ya guardadas: el Registro dice cuántas trajo cada una, y son las últimas (por ID) de su albarán.
+  '11.0.0': () => {
+    const alb = leerTabla_(HOJA.ALB), piezas = leerTabla_(HOJA.PIEZAS), pdfs = pdfsPorFila_(alb);
+    leerTabla_(HOJA.REG).filas.forEach(r => {
+      const m = /^Albarán (\S+) completado con su 2ª hoja \(.+\): total .*, (\d+) pieza/.exec(String(r.v['Mensaje']));
+      if (!m || m[2] === '0') return;
+      const f = alb.filas.find(x => normAlbaran(x.v['Nº albarán']) === m[1]), ids = (f && pdfs[f.fila]) || [];
+      if (ids.length !== 2) { log_('AVISO', 'migración 11.0.0', m[1], 'El albarán no tiene dos hojas en «Ver PDF»: el enlace de sus piezas se queda como estaba'); return; }
+      piezasDeAlbaran_(piezas, m[1]).filter(p => p.v['Origen'] === 'Escaneo').sort((a, b) => a.v['ID'] - b.v['ID']).slice(-m[2])
+        .forEach(p => enlazarFilasPiezas_(piezas, [p.fila], m[1], urlPdf_(ids[1])));
+    });
+  },
 };
 
 /** Pone la hoja al día con el código. forzarDiseno: aplicar el diseño aunque la versión no haya cambiado (menú). */

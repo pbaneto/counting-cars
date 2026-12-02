@@ -180,7 +180,8 @@ function procesarDocAlbaran_(ctx, archivo, doc) {
 function completarConSegundaHoja_(ctx, archivo, doc, existente, lineasPiezas) {
   const num = doc.numero_albaran;
   actualizarFila_(ctx.alb, existente.fila, { 'Precio con IVA': doc.total, 'Nota escaneo': quitarAvisoSinTotal(existente.v['Nota escaneo']) });
-  agregarFilas_(ctx.piezas, filasPiezas_(ctx.piezas, lineasPiezas, num, ctx.hoy, 'Escaneo'));
+  const filas = agregarFilas_(ctx.piezas, filasPiezas_(ctx.piezas, lineasPiezas, num, ctx.hoy, 'Escaneo'));
+  enlazarFilasPiezas_(ctx.piezas, filas, num, urlPdf_(archivo.getId()));
   if (lineasPiezas.some(l => l.reembolso)) ctx.tocaAbonos = true;
   ctx.pdfs[existente.fila] = (ctx.pdfs[existente.fila] || []).concat(archivo.getId());
   ponerPdfs_(ctx.alb, existente.fila, ctx.pdfs[existente.fila]);

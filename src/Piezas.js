@@ -17,6 +17,13 @@ function filasPiezas_(tabP, lineas, num, hoy, origen) {
 
 function piezasDeAlbaran_(tabPiezas, num) { return tabPiezas.filas.filter(p => normAlbaran(p.v['Nº albarán']) === num); }
 
+/** Enlaza el "Nº albarán" de esas filas (seguidas) con la hoja del albarán en la que están. */
+function enlazarFilasPiezas_(tabP, filas, num, url) {
+  if (!filas.length) return;
+  sinFiltro_(tabP.sh);
+  tabP.sh.getRange(filas[0], tabP.map['Nº albarán'], filas.length, 1).setRichTextValues(filas.map(() => [textoConEnlace_(num, url)]));
+}
+
 const PROP_ULTIMO_ID_ = 'ULTIMO_ID_PIEZA';
 
 /**

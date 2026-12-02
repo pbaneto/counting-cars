@@ -6,7 +6,8 @@
  *    puede corregir a mano.
  *  - Estado, precio, descripción… se calculan (informeAbonos en Logic.js). Lo que se escriba a mano en la tabla se pierde.
  * Las columnas de la tabla se buscan por el nombre de su cabecera: se pueden reordenar a mano (colsAbonos_).
- * El "Nº albarán" de Abonos y de Piezas es un enlace al PDF del albarán: se pone al día cada vez que se rehace Abonos.
+ * El "Nº albarán" de Abonos y de Piezas es un enlace al PDF del albarán: se pone al día cada vez que se rehace Abonos. Con
+ * dos hojas, Abonos enlaza la 1ª y Piezas la de cada pieza.
  * El cuadre por quincena va en su propia pestaña (Setup.js ▸ montarCuadre_).
  */
 
@@ -73,12 +74,12 @@ function leerParaAbonos_(tabP, crono) {
   return { tabP, tabL, tabA, sh, tabla, enlacesTabla, enlacesPiezas, pdfDe, fechaFactura, maxFilas, desde };
 }
 
-/** {nº albarán: URL de su PDF} según la columna "Ver PDF" de Albaranes; con varias hojas, la primera. */
+/** {nº albarán: [URL de cada hoja]} según la columna "Ver PDF" de Albaranes. */
 function pdfsDeAlbaranes_(tabA) {
   const pdfDe = {}, pdfs = pdfsPorFila_(tabA);
   tabA.filas.forEach(f => {
     const n = normAlbaran(f.v['Nº albarán']), ids = pdfs[f.fila];
-    if (n && ids && !pdfDe[n]) pdfDe[n] = urlPdf_(ids[0]);
+    if (n && ids && !pdfDe[n]) pdfDe[n] = ids.map(urlPdf_);
   });
   return pdfDe;
 }
@@ -140,7 +141,7 @@ function escribirAbonos_(d) {
   const filas = informeAbonos(piezas, abonos, plateDe, d.desde);
   crono.paso(`cruce (${abonos.length} abonos, ${nuevos.length} emparejados ahora)`);
 
-  const valores = filas.map((f, j) => filaAbono_(f, tb + j)), enlaces = filas.map(f => d.pdfDe[f.albaran] || null);
+  const valores = filas.map((f, j) => filaAbono_(f, tb + j)), enlaces = filas.map(f => (d.pdfDe[f.albaran] || [null])[0]);
   const escrito = !mismaTablaAbonos_(d.tabla, valores) || enlaces.some((u, i) => u !== d.enlacesTabla[i]);
   if (escrito) {
     if (tb + valores.length - 1 > d.maxFilas) sh.insertRowsAfter(d.maxFilas, tb + valores.length - 1 - d.maxFilas + 100);  // al final: no mueve nada
@@ -156,15 +157,19 @@ function escribirAbonos_(d) {
   return { filas, escrito };
 }
 
-/** "Nº albarán" de Piezas: enlace al PDF del albarán. Sólo se escribe si alguno ha cambiado. actuales: enlaces leídos. */
+/**
+ * "Nº albarán" de Piezas: enlace al PDF del albarán. Sólo se escribe si alguno ha cambiado. actuales: enlaces leídos.
+ * El enlace es donde se guarda la hoja de la pieza: si ya apunta a una hoja de su albarán, se respeta; si no, la 1ª.
+ */
 function enlazarAlbaranesPiezas_(tabP, pdfDe, actuales) {
   if (!tabP.filas.length) return;
   const desde = tabP.fc + 1, porFila = {};
   tabP.filas.forEach(f => { porFila[f.fila] = normAlbaran(f.v['Nº albarán']); });
   const n = tabP.filas[tabP.filas.length - 1].fila - desde + 1;
   const textos = Array.from({ length: n }, (_, i) => porFila[desde + i] || '');
-  if (textos.every((t, i) => (pdfDe[t] || null) === (actuales[i] || null))) return;
-  tabP.sh.getRange(desde, tabP.map['Nº albarán'], n, 1).setRichTextValues(textos.map(t => [textoConEnlace_(t, pdfDe[t])]));
+  const urls = textos.map((t, i) => { const hojas = pdfDe[t] || [null]; return hojas.includes(actuales[i]) ? actuales[i] : hojas[0]; });
+  if (urls.every((u, i) => u === (actuales[i] || null))) return;
+  tabP.sh.getRange(desde, tabP.map['Nº albarán'], n, 1).setRichTextValues(textos.map((t, i) => [textoConEnlace_(t, urls[i])]));
 }
 
 function filaAbono_(f, r) {
