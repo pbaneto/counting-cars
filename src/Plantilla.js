@@ -39,7 +39,7 @@ function htmlDocumento(d) {
   const vehiculo = linea([d.coche, d.matricula]);
   const pago = t.iban
     ? `<div class="pago"><span class="et">${esFact ? 'Pago por transferencia' : 'Pago por transferencia (al aceptar el presupuesto)'}:</span>
-       <b class="iban">${escHtml_(t.iban)}</b><br><span class="et">Concepto: ${escHtml_(d.num)}${t.nombre ? ' · Titular: ' + escHtml_(t.nombre) : ''}</span></div>`
+       <b class="iban">${escHtml_(t.iban)}</b></div>`
     : '';
   const notas = [];
   if (!esFact && d.diasValidez) notas.push(`Presupuesto válido ${escHtml_(d.diasValidez)} días. Precios sujetos a la disponibilidad de las piezas.`);
