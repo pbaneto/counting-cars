@@ -54,7 +54,11 @@ class Rango {
     return this._w();
   }
   setRichTextValue(v) { this.sh.put(this.r, this.c, v.texto); const x = this.sh.cell(this.r, this.c); if (x) x.enlaces = v.enlaces; return this._w(); }
-  createFilter() { this.sh.filtro = new Filtro(this.sh, this.r, this.c, this.nr, this.nc); return this.sh.filtro; }
+  createFilter() {
+    if (this.sh.filtro) throw new Error('Ya hay un filtro en esta hoja.');  // como Sheets: uno por pestaña
+    this.sh.filtro = new Filtro(this.sh, this.r, this.c, this.nr, this.nc); return this.sh.filtro;
+  }
+  getLastRow() { return this.r + this.nr - 1; } getLastColumn() { return this.c + this.nc - 1; }
   getRow() { return this.r; } getColumn() { return this.c; } getNumRows() { return this.nr; } getNumColumns() { return this.nc; }
   getSheet() { return this.sh; } getA1Notation() { return `R${this.r}C${this.c}`; }
   setValues(a) { this._each((r, c, i, j) => this.sh.put(r, c, a[i][j])); return this._w(); }
@@ -121,6 +125,8 @@ class Filtro {
   remove() { this.sh.filtro = null; }
   /** Criterio de prueba: sólo se ven las filas cuyo valor en esa columna está en la lista. */
   static visibles(lista) { return { visibles: lista }; }
+  /** Criterio por fórmula (whenFormulaSatisfied): se ven los valores que la fórmula compara con ="…". */
+  static visiblesDe(k) { return k.formula ? [...k.formula.matchAll(/="((?:[^"]|"")*)"/g)].map(m => m[1].replace(/""/g, '"')) : k.visibles.map(String); }
 }
 
 class Hoja {
@@ -134,7 +140,7 @@ class Hoja {
   oculta(r) {
     const f = this.filtro;
     if (!f || r <= f.r || r >= f.r + f.nr) return false;
-    return Object.keys(f.criterios).some(c => { const x = this.cell(r, Number(c)); return f.criterios[c].visibles.indexOf(x ? x.v : '') < 0; });
+    return Object.keys(f.criterios).some(c => { const x = this.cell(r, Number(c)); return Filtro.visiblesDe(f.criterios[c]).indexOf(x ? String(x.v).trim() : '') < 0; });
   }
   put(r, c, v) {
     if (r > this.maxRows) this.maxRows = r;
@@ -298,7 +304,8 @@ function crearEntorno(opts = {}) {
   const ctx = {
     console: { log: m => log.console.push(String(m)), warn: m => log.console.push(String(m)), error: m => log.console.push(String(m)) },
     Logger: { log: m => log.logger.push(m) },
-    SpreadsheetApp: { getActiveSpreadsheet: () => ss, openById: () => ss, flush() { io.escrito = false; }, newDataValidation: validacion, newConditionalFormatRule: reglaCF,
+    SpreadsheetApp: { newFilterCriteria: () => { const b = { formula: '', whenFormulaSatisfied(f) { b.formula = f; return b; }, build() { return { formula: b.formula }; } }; return b; },
+      getActiveSpreadsheet: () => ss, openById: () => ss, flush() { io.escrito = false; }, newDataValidation: validacion, newConditionalFormatRule: reglaCF,
       newRichTextValue: () => { const v = { texto: '', url: null, enlaces: [], setText(t) { v.texto = t; return v; },
         setLinkUrl(a, b, c) { if (c === undefined) v.url = a; else v.enlaces.push({ texto: v.texto.slice(a, b), url: c }); return v; }, build() { return v; } }; return v; },
       ProtectionType: { RANGE: 'RANGE' }, CopyPasteType: { PASTE_FORMAT: 'F', PASTE_DATA_VALIDATION: 'V' }, Dimension: { ROWS: 'ROWS', COLUMNS: 'COLUMNS' }, getUi: () => ({ alert: (a, b) => { log.alerts.push([a, b]); return log.respuestaAlert || 'OK'; }, createMenu: chain,

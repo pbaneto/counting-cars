@@ -238,7 +238,7 @@ test('menú: presupuesto de la fila seleccionada en Trabajos y emitir desde Lín
   e.run('nuevoPresupuesto()');
   const docs = filas(e, 'Presupuestos y facturas');
   assert.equal(docs.length, 1);
-  assert.equal(e.ss.getActiveSheet().name, 'Presupuestos y facturas', 'salta al presupuesto creado');
+  assert.equal(e.ss.getActiveSheet().name, 'Líneas documento', 'salta a las líneas del presupuesto creado');
   e.ss.getSheetByName('Líneas documento').getRange(3, 3).activate();
   e.run('emitirFactura()');
   assert.equal(filas(e, 'Presupuestos y facturas').filter(d => d['Tipo'] === 'Factura').length, 1);
@@ -251,4 +251,102 @@ test('fórmulas en formato español (punto y coma)', () => {
   const ds = e.ss.getSheetByName('Presupuestos y facturas');
   assert.match(ds.cell(2, 7).f, /^=ROUND\(SUMIFS\('Líneas documento'!\$H:\$H;'Líneas documento'!\$A:\$A;B2\);2\)$/);
   assert.match(e.ss.getSheetByName('Líneas documento').cell(2, 8).f, /ROUND\(E2\*F2\*\(1-N\(G2\)\);2\)/);
+});
+
+// ---- Ver sólo las líneas de un documento (filtro) ----
+const LD = 'Líneas documento';
+const criterios = e => { const f = e.ss.getSheetByName(LD).getFilter(); return f ? JSON.parse(JSON.stringify(f.criterios)) : null; };
+const visibles = e => { const sh = e.ss.getSheetByName(LD); return filas(e, LD).filter((_, i) => !sh.oculta(i + 2)).map(l => l['Nº documento']); };
+function presupuestoPorMenu(e, trabajo) {
+  const fila = e.run(`leerTabla_('Trabajos').filas.find(f => f.v['Nº trabajo'] === '${trabajo}').fila`);
+  e.ss.getSheetByName('Trabajos').getRange(fila, 3).activate();
+  e.run('nuevoPresupuesto()');
+  return filas(e, 'Presupuestos y facturas').filter(d => d['Tipo'] === 'Presupuesto').pop()['Nº'];
+}
+const sinErrores = e => assert.deepEqual(e.log.alerts.filter(a => /Error/.test(a[1] || '')), [], JSON.stringify(e.log.alerts));
+const importesConFormula = (e, num) => {
+  const sh = e.ss.getSheetByName(LD);
+  return e.run(`leerTabla_('${LD}').filas.filter(f => f.v['Nº documento'] === '${num}').map(f => f.fila)`).every(r => /^=IF\(OR\(/.test(sh.cell(r, 8).f));
+};
+
+test('nuevo presupuesto: «Líneas documento» queda filtrada por él, con sus líneas y las filas vacías visibles', () => {
+  const e = entorno();
+  const p1 = presupuestoPorMenu(e, '6DEF-1'), p2 = presupuestoPorMenu(e, '0FGJ-1');
+  sinErrores(e);
+  const c = criterios(e);
+  assert.deepEqual(Object.keys(c), ['1'], 'un solo criterio, en la columna Nº documento');
+  assert.equal(c['1'].formula, `=OR(TRIM($A2)="${p2}",$A2="")`);
+  assert.ok(visibles(e).every(n => n === p2) && visibles(e).length === 4, 'sólo las 4 líneas del último presupuesto');
+  assert.ok(!e.ss.getSheetByName(LD).oculta(filas(e, LD).length + 2), 'la primera fila vacía se ve: se pueden añadir líneas');
+  // Escribir el 2º presupuesto con el filtro del 1º puesto no ha perdido fórmulas (Sheets no las guarda en filas ocultas)
+  assert.ok(importesConFormula(e, p1) && importesConFormula(e, p2));
+  const sh = e.ss.getSheetByName(LD);
+  assert.equal(sh.ss.activa.name, LD);
+  assert.equal(filas(e, LD)[sh.activa[0] - 2]['Nº documento'], p2, 'seleccionada la primera línea del presupuesto');
+  assert.equal(sh.activa[1], 6, 'en la columna Precio');
+  // Filtro sobre toda la tabla, empezando por la cabecera
+  const f = sh.getFilter();
+  assert.deepEqual([f.r, f.c, f.nc], [1, 1, 9]);
+  assert.ok(f.r + f.nr - 1 >= filas(e, LD).length + 101);
+});
+
+test('con el filtro puesto: emitir factura, añadir una línea a mano y otro presupuesto no pierden datos', () => {
+  const e = entorno();
+  const p1 = presupuestoPorMenu(e, '0FGJ-1');
+  // Línea añadida a mano en la primera fila vacía (visible)
+  const sh = e.ss.getSheetByName(LD), r = filas(e, LD).length + 2;
+  assert.ok(!sh.oculta(r));
+  sh.put(r, 1, p1); sh.put(r, 2, 'Otro'); sh.put(r, 3, 'Líquido de frenos'); sh.put(r, 5, 1); sh.put(r, 6, 12);
+  e.ctx.__r = sh.getRange(r, 1, 1, 6); e.run('alEditar({ range: __r })');
+  assert.match(sh.cell(r, 8).f, /ROUND/, 'la línea a mano recibe su fórmula de Importe');
+  assert.equal(criterios(e)['1'].formula, `=OR(TRIM($A2)="${p1}",$A2="")`, 'y el filtro sigue igual');
+  // Emitir factura con el filtro del presupuesto puesto
+  e.ss.getSheetByName('Presupuestos y facturas').getRange(2, 1).activate();
+  e.run('emitirFactura()');
+  sinErrores(e);
+  const fnum = filas(e, 'Presupuestos y facturas').find(d => d['Tipo'] === 'Factura')['Nº'];
+  assert.equal(filas(e, LD).filter(l => l['Nº documento'] === fnum).length, 5, 'las 5 líneas (con la añadida a mano) copiadas');
+  assert.ok(importesConFormula(e, fnum), 'con su fórmula aunque el filtro las oculte');
+  assert.equal(criterios(e)['1'].formula, `=OR(TRIM($A2)="${p1}",$A2="")`, 'el filtro vuelve a estar como estaba');
+  // Ver las líneas de la factura desde su fila
+  const ff = e.run(`leerTabla_('Presupuestos y facturas').filas.find(f => f.v['Nº'] === '${fnum}').fila`);
+  e.ss.getSheetByName('Presupuestos y facturas').getRange(ff, 2).activate();
+  e.run('verLineasDocumento()');
+  assert.deepEqual([...new Set(visibles(e))], [fnum]);
+  // Ver todas
+  e.run('verTodasLasLineas()');
+  assert.deepEqual(criterios(e), {}, 'sin criterios: se ve todo');
+  assert.equal(visibles(e).length, filas(e, LD).length);
+  sinErrores(e);
+});
+
+test('un filtro puesto a mano (más pequeño o con otros criterios) se sustituye sin error', () => {
+  const e = entorno();
+  const p1 = e.run(`crearPresupuesto_({ trabajo: '0FGJ-1' })`);
+  const sh = e.ss.getSheetByName(LD);
+  sh.getRange(1, 1, 3, 3).createFilter().setColumnFilterCriteria(2, { visibles: ['Mano de obra'] });
+  e.ss.getSheetByName('Presupuestos y facturas').getRange(2, 1).activate();
+  e.run('verLineasDocumento()');
+  sinErrores(e);
+  assert.deepEqual(Object.keys(criterios(e)), ['1'], 'el criterio de Tipo ya no está');
+  const f = sh.getFilter();
+  assert.deepEqual([f.r, f.c, f.nc], [1, 1, 9], 'filtro rehecho sobre toda la tabla');
+  assert.deepEqual([...new Set(visibles(e))], [p1]);
+});
+
+test('filtro en formato español y con comillas en el nº', () => {
+  const e = entorno('es_ES');
+  e.run(`guardarCfg_('SERIE_PRESUPUESTOS', 'P"X')`);
+  const p = e.run(`crearPresupuesto_({ trabajo: '0FGJ-1' })`);
+  e.run(`ejecutar_('t', () => mostrarLineas_('${p}'))`);
+  assert.equal(criterios(e)['1'].formula, `=OR(TRIM($A2)="P""X-${p.split('-').slice(1).join('-')}";$A2="")`);
+  assert.deepEqual([...new Set(visibles(e))], [p]);
+});
+
+test('el filtro se pone al final: lo escrito después en la misma ejecución no pierde fórmulas', () => {
+  const e = entorno();
+  const p1 = e.run(`crearPresupuesto_({ trabajo: '0FGJ-1' })`);
+  e.run(`ejecutar_('t', () => { mostrarLineas_('${p1}'); escribirLineas_('OTRO-1', [{ tipo: 'Otro', concepto: 'x', referencia: '', cantidad: 1, precio: 5, dto: '', idPieza: '' }]); })`);
+  assert.ok(importesConFormula(e, 'OTRO-1'), 'escrita con el filtro aún sin poner');
+  assert.equal(criterios(e)['1'].formula, `=OR(TRIM($A2)="${p1}",$A2="")`, 'y luego el filtro queda puesto');
 });

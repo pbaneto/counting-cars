@@ -24,8 +24,9 @@ el resto son fórmulas de la hoja. Diseñado para que sea sencillo de entender y
 Presupuestos y facturas (menú **Counting Cars ▸ Presupuestos y facturas**):
 
 1. **Nuevo presupuesto** con una fila de Trabajos seleccionada: líneas con las piezas de sus albaranes **sin** las de Reembolso (precio = PVP de tarifa, o coste + `MARGEN_PIEZAS`) y una de mano de obra (`PRECIO_HORA`). Desde una fila de Coches: sólo la mano de obra. Nº `P-2026-0001`.
-2. Se retocan las líneas en *Líneas documento* y **Generar PDF** lo guarda en `Drive/Taller/Presupuestos/<año>` (se puede regenerar: el PDF anterior va a la papelera).
+2. Al crearlo, *Líneas documento* queda filtrada por ese presupuesto (sus líneas y las filas vacías, para añadir más). Se retocan precios (sin IVA), cantidades o descuentos, o se añaden filas con su nº, y **Generar PDF** lo guarda en `Drive/Taller/Presupuestos/<año>` (se puede regenerar: el PDF anterior va a la papelera).
 3. **Emitir factura** sobre el presupuesto: nº correlativo sin huecos `F-2026-0001` (con bloqueo), líneas copiadas, totales y datos del cliente guardados como valores, PDF en `Drive/Taller/Facturas/<año>`, total en la columna Factura del trabajo (sólo si estaba vacía) y filas protegidas (con aviso). Una factura emitida no se regenera ni se renumera: si hay un error, rectificativa.
+   *Ver las líneas del documento seleccionado* / *Ver todas las líneas* cambian el filtro. El filtro se pone al final de cada acción (después de escribir), por la regla de los filtros de abajo.
 4. Datos del taller, series y carpetas: claves `TALLER_*`, `SERIE_*`, `CARPETA_FACTURAS` / `CARPETA_PRESUPUESTOS` en Config.
 
 Reglas clave:

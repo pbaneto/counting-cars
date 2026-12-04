@@ -36,9 +36,30 @@ function nuevoPresupuesto() {
       if (!r) return;
       origen = /-\d+$/.test(r) ? { trabajo: r.toUpperCase() } : { matricula: normPlate(r) };
     }
-    const num = conBloqueo_(20, () => crearPresupuesto_(origen));
-    irADocumento_(num);
-    toast_(`${num} creado. Revisa sus líneas (precios, mano de obra) y pulsa «Generar PDF».`, '📝 Presupuesto', 10);
+    const num = conBloqueo_(20, () => { const n = crearPresupuesto_(origen); mostrarLineas_(n); return n; });
+    toast_(`${num} creado: estas son sus líneas (sin IVA). Cambia precios, cantidades o añade filas con el nº ${num} y pulsa «Generar PDF». ` +
+      'Para ver todas las líneas: menú ▸ Ver todas las líneas.', '📝 Presupuesto', 15);
+  });
+}
+
+/** Menú: muestra sólo las líneas del documento seleccionado (en «Presupuestos y facturas» o en «Líneas documento»). */
+function verLineasDocumento() {
+  ejecutar_('verLineasDocumento', () => {
+    _ss = SpreadsheetApp.getActiveSpreadsheet();
+    const num = documentoSeleccionado_();
+    if (!num) return;
+    conBloqueo_(20, () => mostrarLineas_(num));
+  });
+}
+
+/** Menú: quita el filtro de «Líneas documento» (se ven todas las líneas). */
+function verTodasLasLineas() {
+  ejecutar_('verTodasLasLineas', () => {
+    _ss = SpreadsheetApp.getActiveSpreadsheet();
+    const sh = hoja_(HOJA.LDOC);
+    sinFiltro_(sh);  // quita los criterios y no hay nada que restaurar: se ve todo
+    _filtros[HOJA.LDOC].criterios = [];
+    sh.activate();
   });
 }
 
@@ -273,6 +294,36 @@ function protegerDocumento_(num) {
   const proteger = (sh, fila, ancho) => sh.getRange(fila, 1, 1, ancho).protect().setDescription(`Factura emitida ${num}`).setWarningOnly(true);
   proteger(d.docs.sh, d.fila, anchoTabla_(d.docs));
   d.lineas.forEach(l => proteger(d.tabL.sh, l.fila, anchoTabla_(d.tabL)));
+}
+
+// ---------------------------------------------------------------- Ver las líneas de un documento
+
+/**
+ * Deja «Líneas documento» filtrada por un documento (sus líneas y las filas vacías, para poder añadir líneas al final)
+ * y selecciona su primera línea.
+ * Con filtros hay que tener cuidado: Sheets NO guarda fórmulas ni fechas que un script escribe en filas ocultas (ver
+ * sinFiltro_). Por eso aquí no se pone el criterio directamente: se apunta como el criterio "a restaurar" y lo pone
+ * restaurarFiltros_ al final de la ejecución (ejecutar_), después de un flush y de todas las escrituras. Cualquier
+ * escritura posterior (otro presupuesto, una factura, una línea a mano) vuelve a quitar el filtro antes de escribir.
+ * El filtro de la pestaña se rehace para que cubra toda la tabla (columnas y filas), por si alguien puso uno más pequeño.
+ */
+function mostrarLineas_(num) {
+  const tab = leerTabla_(HOJA.LDOC), sh = tab.sh, ancho = anchoTabla_(tab), col = tab.map['Nº documento'];
+  sinFiltro_(sh);
+  const filas = Math.max(sh.getMaxRows(), tab.libre + 100);
+  if (filas > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), filas - sh.getMaxRows());
+  let f = sh.getFilter();
+  if (f) {
+    const r = f.getRange();
+    if (r.getRow() !== 1 || r.getColumn() !== 1 || r.getNumColumns() < ancho || r.getLastRow() < filas) { f.remove(); f = null; }
+  }
+  if (!f) sh.getRange(1, 1, filas, ancho).createFilter();
+  const c = colLetra_(col), lit = String(num).replace(/"/g, '""');
+  const criterio = SpreadsheetApp.newFilterCriteria().whenFormulaSatisfied(loc_(`=OR(TRIM($${c}2)="${lit}",$${c}2="")`)).build();
+  _filtros[HOJA.LDOC] = { sh, criterios: [[col, criterio]] };  // lo pone restaurarFiltros_ al terminar (ver arriba)
+  const primera = tab.filas.find(x => String(x.v['Nº documento']).trim() === num);
+  sh.activate();
+  sh.getRange(primera ? primera.fila : tab.libre, tab.map[primera ? 'Precio' : 'Nº documento']).activate();
 }
 
 // ---------------------------------------------------------------- Selección
