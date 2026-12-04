@@ -10,3 +10,4 @@ node_modules/
 *.csv
 *.pdf
 tests/fixtures-private.js
+tests/fixtures-private-docs.js

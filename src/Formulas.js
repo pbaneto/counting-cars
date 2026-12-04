@@ -91,6 +91,17 @@ const FORMULAS = {
     },
   },
 
+  'Clientes': {
+    'Coches': r => { const k = letras_(HOJA.CLIENTES), c = letras_(HOJA.COCHES); return `=IF(${k['Nombre']}${r}="","",COUNTIF(Coches!$${c['Cliente']}:$${c['Cliente']},${k['Nombre']}${r}))`; },
+  },
+
+  'Líneas documento': {
+    'Importe': r => {
+      const l = letras_(HOJA.LDOC), C = `${l['Cantidad']}${r}`, P = `${l['Precio']}${r}`;
+      return `=IF(OR(${C}="",${P}=""),"",ROUND(${C}*${P}*(1-N(${l['Dto']}${r})),2))`;
+    },
+  },
+
   'Líneas RM': {
     'Conciliación': r => {
       const l = letras_(HOJA.LINEAS), a = letras_(HOJA.ALB);

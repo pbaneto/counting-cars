@@ -10,7 +10,7 @@ const vm = require('vm');
 
 const SRC = path.join(__dirname, '..', 'src');
 const ORDEN = ['Config', 'Version', 'Logic', 'Prompts', 'Sheets', 'Log', 'Formulas', 'Drive', 'Gemini', 'Trabajos', 'Piezas', 'Albaranes', 'Facturas', 'Abonos',
-  'Triggers', 'Setup', 'Resumen', 'Diagnostico', 'Seed'];
+  'Triggers', 'Setup', 'Resumen', 'Diagnostico', 'Seed', 'Plantilla', 'Documentos'];
 
 function chain() {
   const f = function () { return p; };
@@ -82,7 +82,7 @@ class Rango {
   insertCells(dim) { if (dim !== 'ROWS') throw new Error('sólo ROWS'); this.sh.desplazarCeldas(this.r, this.c, this.nc, this.nr); return this; }
   deleteCells(dim) { if (dim !== 'ROWS') throw new Error('sólo ROWS'); this.sh.desplazarCeldas(this.r, this.c, this.nc, -this.nr); return this; }
   breakApart() { this._cortadas(); return this; }
-  activate() { this.sh.activa = [this.r, this.c]; return this; }
+  activate() { this.sh.activa = [this.r, this.c]; this.sh.ss.activa = this.sh; return this; }
   /**
    * Como Sheets: ascendente, estable, vacías al final; cada fila se mueve con sus validaciones y enlaces, y en sus
    * fórmulas las referencias relativas a su propia fila pasan a la fila nueva.
@@ -147,6 +147,8 @@ class Hoja {
     else this.grid.set(r + ',' + c, { v, f: '' });
   }
   getName() { return this.name; } getSheetId() { return this.id; }
+  activate() { this.ss.activa = this; return this; }
+  getActiveRange() { return this.activa ? new Rango(this, this.activa[0], this.activa[1], 1, 1) : null; }
   getMaxRows() { this.ss.io.leer(`${this.name}.getMaxRows`); return this.maxRows; }
   insertRowsAfter(n, k) { this.maxRows += k; this.ss.io.escrito = true; }
   /** Desplaza hacia abajo, como Sheets, todo lo que esté en la fila r o a partir de ella. */
@@ -254,6 +256,7 @@ function crearEntorno(opts = {}) {
   let idSeq = 1;
   const io = { escrito: false, lecturasTrasEscribir: [], leer(que) { if (io.escrito) io.lecturasTrasEscribir.push(que); } };
   const ss = { sheets: [], namedRanges: {}, io, getSpreadsheetLocale: () => { io.leer('getSpreadsheetLocale'); return opts.locale || 'en_US'; }, toast: (m, t) => log.toasts.push(m), getId: () => 'SS', setSpreadsheetTimeZone() {},
+    getActiveSheet: () => ss.activa || ss.sheets[0],
     setNamedRange(nombre, rango) { ss.namedRanges[nombre] = rango.getSheet().getName(); }, getRangeByName(n) { return ss.namedRanges[n] ? {} : null; }, removeNamedRange(n) { delete ss.namedRanges[n]; }, setActiveSheet() {}, moveActiveSheet() {} };
   const validacion = () => {
     const b = { casilla: false, lista: null, requireCheckbox() { b.casilla = true; return b; }, requireValueInList(l) { b.lista = l; return p; }, build() { return { casilla: b.casilla, lista: b.lista }; } };
@@ -275,14 +278,18 @@ function crearEntorno(opts = {}) {
   const mkFolder = (id, nombre) => {
     const f = { id, nombre, ficheros: [], getId: () => id, getName: () => nombre,
       getFiles() { let i = 0; const l = f.ficheros; return { hasNext: () => i < l.length, next: () => l[i++] }; },
+      subcarpetas: [],
       getParents() { return { hasNext: () => true, next: () => carpetas.PADRE }; },
-      createFolder(n) { const nf = mkFolder('F' + idSeq++, n); return nf; } };
+      getFoldersByName(n) { const l = f.subcarpetas.filter(x => x.nombre === n); let i = 0; return { hasNext: () => i < l.length, next: () => l[i++] }; },
+      createFolder(n) { const nf = mkFolder('F' + idSeq++, n); f.subcarpetas.push(nf); return nf; },
+      createFile(blob) { const a = mkFile('PDF' + idSeq++, blob.nombre, blob.mime, id); a.contenido = blob.contenido; return a; } };
     carpetas[id] = f; return f;
   };
   mkFolder('PADRE', 'padre');
   const mkFile = (id, nombre, mime, carpetaId) => {
     const file = { id, nombre, carpeta: carpetaId, getId: () => id, getName: () => nombre, getMimeType: () => mime,
       getBlob: () => ({ getContentType: () => mime, getBytes: () => Object.assign([1, 2, 3], { nombre }) }),
+      setTrashed(v) { file.papelera = v; if (v) carpetas[file.carpeta].ficheros = carpetas[file.carpeta].ficheros.filter(x => x !== file); },
       moveTo(dest) { carpetas[file.carpeta].ficheros = carpetas[file.carpeta].ficheros.filter(x => x !== file); dest.ficheros.push(file); file.carpeta = dest.id; } };
     archivos[id] = file; carpetas[carpetaId].ficheros.push(file); return file;
   };
@@ -294,12 +301,16 @@ function crearEntorno(opts = {}) {
     SpreadsheetApp: { getActiveSpreadsheet: () => ss, openById: () => ss, flush() { io.escrito = false; }, newDataValidation: validacion, newConditionalFormatRule: reglaCF,
       newRichTextValue: () => { const v = { texto: '', url: null, enlaces: [], setText(t) { v.texto = t; return v; },
         setLinkUrl(a, b, c) { if (c === undefined) v.url = a; else v.enlaces.push({ texto: v.texto.slice(a, b), url: c }); return v; }, build() { return v; } }; return v; },
-      ProtectionType: { RANGE: 'RANGE' }, CopyPasteType: { PASTE_FORMAT: 'F', PASTE_DATA_VALIDATION: 'V' }, Dimension: { ROWS: 'ROWS', COLUMNS: 'COLUMNS' }, getUi: () => ({ alert: (a, b) => log.alerts.push([a, b]), createMenu: chain, prompt: () => ({ getSelectedButton: () => 'CANCEL' }), ButtonSet: { OK: 1, OK_CANCEL: 2 }, Button: { OK: 'OK' } }) },
+      ProtectionType: { RANGE: 'RANGE' }, CopyPasteType: { PASTE_FORMAT: 'F', PASTE_DATA_VALIDATION: 'V' }, Dimension: { ROWS: 'ROWS', COLUMNS: 'COLUMNS' }, getUi: () => ({ alert: (a, b) => { log.alerts.push([a, b]); return log.respuestaAlert || 'OK'; }, createMenu: chain,
+        prompt: () => ({ getSelectedButton: () => (log.respuestaPrompt ? 'OK' : 'CANCEL'), getResponseText: () => log.respuestaPrompt || '' }), ButtonSet: { OK: 1, OK_CANCEL: 2 }, Button: { OK: 'OK' } }) },
     DriveApp: { getFolderById: id => { if (!carpetas[id]) throw new Error('carpeta inexistente ' + id); return carpetas[id]; },
-      getFileById: id => archivos[id], getRootFolder: () => carpetas.PADRE },
+      getFileById: id => archivos[id], getRootFolder: () => carpetas.PADRE,
+      getFoldersByName: n => { const l = Object.values(carpetas).filter(x => x.nombre === n); let i = 0; return { hasNext: () => i < l.length, next: () => l[i++] }; } },
     UrlFetchApp: { fetchAll: reqs => reqs.map(r => { log.fetch.push(r); const x = opts.gemini(r); return { getResponseCode: () => x.code || 200, getContentText: () => x.body }; }) },
     Utilities: { formatDate: (d, tz, f) => { const s = new Intl.DateTimeFormat('sv-SE', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d); return f === 'yyyy-MM-dd' ? s : s; },
-      base64Encode: b => (b && b.nombre) || 'AAAA', sleep() {} },  // el "contenido" de un PDF simulado es su nombre
+      base64Encode: b => (b && b.nombre) || 'AAAA', sleep() {},
+      // HTML -> PDF simulado: el "PDF" guarda el HTML para poder comprobar lo que lleva.
+      newBlob: (contenido, mime, nombre) => { const b = { contenido, mime, nombre, getAs(m) { return Object.assign({}, b, { mime: m, getAs: b.getAs, setName: b.setName }); }, setName(n) { this.nombre = n; return this; } }; return b; } },  // el "contenido" de un PDF simulado es su nombre
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty: (k, v) => { props[k] = String(v); }, deleteProperty: k => { delete props[k]; } }) },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },
     Session: { getEffectiveUser: () => ({ getEmail: () => 'test@example.com' }) },

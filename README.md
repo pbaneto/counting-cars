@@ -15,8 +15,18 @@ el resto son fórmulas de la hoja. Diseñado para que sea sencillo de entender y
 | **Cuadre RM** | Por quincena: albaranes RM ↔ abonado ↔ factura RM (el año, en B1); y lo pendiente de RM. |
 | **Coches** | Matrícula, cliente y coche (se rellena a mano). **Ctrl+Alt+Shift+1** (Mac: ⌘+⌥+⇧+1) salta a la primera fila libre. |
 | **Resumen** | Ingresos, recambios y beneficio por mes, gastos fijos y gráficos anuales. |
+| **Clientes** | Un cliente por fila: su **Nombre** es el texto de la columna Cliente de Coches (así un cliente tiene varios coches); NIF, dirección… para facturar. Un cliente nuevo escrito en Coches se añade solo. |
+| **Ficha cliente** | Se elige el cliente en B1 y salen sus datos, coches, trabajos, presupuestos y facturas (con su PDF) y lo pendiente de cobro. Sólo fórmulas. |
+| **Presupuestos y facturas** | Una fila por documento. *Líneas documento*: sus líneas (concepto, cantidad, precio, dto; el importe es fórmula). |
 | *Facturas RM, Líneas RM* | Datos leídos de las facturas quincenales (una fila por línea) y de los albaranes de abono escaneados. En cada abono, **ID pieza** = la pieza abonada (se pone sola; se corrige a mano, `NO` = de ninguna). |
 | *Config, Registro, Diagnóstico* | Ajustes, historial de incidencias y buscador de problemas. |
+
+Presupuestos y facturas (menú **Counting Cars ▸ Presupuestos y facturas**):
+
+1. **Nuevo presupuesto** con una fila de Trabajos seleccionada: líneas con las piezas de sus albaranes **sin** las de Reembolso (precio = PVP de tarifa, o coste + `MARGEN_PIEZAS`) y una de mano de obra (`PRECIO_HORA`). Desde una fila de Coches: sólo la mano de obra. Nº `P-2026-0001`.
+2. Se retocan las líneas en *Líneas documento* y **Generar PDF** lo guarda en `Drive/Taller/Presupuestos/<año>` (se puede regenerar: el PDF anterior va a la papelera).
+3. **Emitir factura** sobre el presupuesto: nº correlativo sin huecos `F-2026-0001` (con bloqueo), líneas copiadas, totales y datos del cliente guardados como valores, PDF en `Drive/Taller/Facturas/<año>`, total en la columna Factura del trabajo (sólo si estaba vacía) y filas protegidas (con aviso). Una factura emitida no se regenera ni se renumera: si hay un error, rectificativa.
+4. Datos del taller, series y carpetas: claves `TALLER_*`, `SERIE_*`, `CARPETA_FACTURAS` / `CARPETA_PRESUPUESTOS` en Config.
 
 Reglas clave:
 

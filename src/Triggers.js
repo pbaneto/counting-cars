@@ -7,6 +7,13 @@ function alAbrir() {
     .addItem('Actualizar Abonos', 'actualizarAbonos')
     .addItem('Coches: ir a la primera fila libre (Ctrl+Alt+Shift+1)', 'irAFilaLibreCoches')
     .addSeparator()
+    .addSubMenu(SpreadsheetApp.getUi().createMenu('Presupuestos y facturas')
+      .addItem('Nuevo presupuesto (fila de Trabajos o Coches)', 'nuevoPresupuesto')
+      .addItem('Generar PDF del presupuesto seleccionado', 'generarPdf')
+      .addItem('Emitir factura del presupuesto seleccionado', 'emitirFactura')
+      .addSeparator()
+      .addItem('Ficha del cliente de la fila seleccionada', 'verFichaCliente'))
+    .addSeparator()
     .addItem('Diagnóstico (buscar problemas)', 'diagnostico')
     .addItem('Reparar fórmulas y formato', 'repararFormulas')
     .addSeparator()
@@ -36,7 +43,7 @@ function irAFilaLibreCoches() {
 function alEditar(e) {
   if (!e || !e.range) return;
   const sh = e.range.getSheet(), nombre = sh.getName();
-  if ([HOJA.ALB, HOJA.TRAB, HOJA.PIEZAS, HOJA.COCHES, HOJA.ABONOS, HOJA.LINEAS].indexOf(nombre) < 0) return;
+  if ([HOJA.ALB, HOJA.TRAB, HOJA.PIEZAS, HOJA.COCHES, HOJA.ABONOS, HOJA.LINEAS, HOJA.CLIENTES, HOJA.LDOC].indexOf(nombre) < 0) return;
   ejecutar_('alEditar', () => {
     if (e.source) _ss = e.source;  // la hoja ya viene abierta en el evento: evita abrirla otra vez por ID
     const crono = cronometro_(`alEditar (${nombre})`);
@@ -50,6 +57,7 @@ function alEditar(e) {
       else if (nombre === HOJA.PIEZAS) editarPiezas_(r0, n, c0, nc);
       else if (nombre === HOJA.ABONOS) editarAbonos_(r0, n, c0);
       else if (nombre === HOJA.LINEAS) editarLineas_(r0, n, c0, nc);
+      else if (nombre === HOJA.CLIENTES || nombre === HOJA.LDOC) editarConFormulas_(nombre, r0, n, c0, nc);
       else editarCoches_(r0, n);
       crono.paso(`editar ${nombre}`);
       crono.fin();
@@ -268,6 +276,15 @@ function editarLineas_(r0, n, c0, nc) {
   actualizarInformeAbonos_();
 }
 
+/** Clientes y Líneas documento: una fila escrita a mano recibe sus fórmulas (Coches, Importe). */
+function editarConFormulas_(nombre, r0, n, c0, nc) {
+  const tab = leerTabla_(nombre);
+  for (let r = Math.max(r0, tab.fc + 1); r < r0 + n; r++) {
+    const f = tab.filas.find(x => x.fila === r);
+    if (f) avisarColumnaAutomatica_(tab, asegurarFila_(tab, r), c0, nc);
+  }
+}
+
 function editarCoches_(r0, n) {
   const tab = leerTabla_(HOJA.COCHES);
   for (let r = Math.max(r0, 2); r < r0 + n; r++) {
@@ -277,4 +294,7 @@ function editarCoches_(r0, n) {
     if (String(v) !== p) c.setValue(p);
     if (tab.filas.filter(f => normPlate(f.v['Matrícula']) === p).length > 1) toast_(`La matrícula ${p} está repetida en Coches.`, '⚠ Duplicada', 8);
   }
+  // Un cliente escrito en Coches que no está en Clientes se añade allí (para poder poner su NIF y dirección).
+  const n2 = sincronizarClientes_(tab);
+  if (n2) toast_(`${n2} cliente(s) nuevo(s) añadidos a la pestaña Clientes: rellena allí su NIF y dirección para facturar.`, '👤 Cliente nuevo', 8);
 }

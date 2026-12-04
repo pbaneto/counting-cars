@@ -488,8 +488,92 @@ function cambiaDiseno(a, b) {
 /** Ordena/actualiza: fila en el Resumen para un mes (1-12). */
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 
+// ---- Presupuestos y facturas ----
+
+/** Siguiente nº de una serie y año: ('F', 2026, ['F-2026-0007', 'F-2025-0099']) -> 'F-2026-0008'. Sin huecos: max + 1. */
+function siguienteNumeroDoc(serie, anio, existentes) {
+  const pre = `${String(serie).trim()}-${anio}-`;
+  let max = 0;
+  (existentes || []).forEach(n => {
+    const s = String(n == null ? '' : n).trim();
+    if (s.indexOf(pre) === 0 && /^\d+$/.test(s.slice(pre.length))) max = Math.max(max, Number(s.slice(pre.length)));
+  });
+  return pre + String(max + 1).padStart(4, '0');
+}
+
+/** Descuento como fracción: 0.25, "25%", 25 -> 0.25. Vacío -> 0. */
+function fraccionDto(v) {
+  if (v === '' || v == null) return 0;
+  const n = parseNumber(String(v).replace('%', ''));
+  if (!Number.isFinite(n)) return 0;
+  return n > 1 ? n / 100 : n;
+}
+
+/** Importe sin IVA de una línea: cantidad × precio × (1 − dto), a 2 decimales (igual que la fórmula de la hoja). */
+function importeLinea(l) {
+  const c = parseNumber(l.cantidad), p = parseNumber(l.precio);
+  if (!Number.isFinite(c) || !Number.isFinite(p)) return 0;
+  return round2(c * p * (1 - fraccionDto(l.dto)));
+}
+
+/** Totales de un documento: la base es la suma de importes; el IVA se redondea una vez sobre la base. */
+function totalesDocumento(lineas, iva) {
+  const base = round2(lineas.reduce((s, l) => s + importeLinea(l), 0));
+  const cuota = round2(base * iva);
+  return { base, iva: cuota, total: round2(base + cuota) };
+}
+
+/**
+ * Líneas de un presupuesto a partir de un trabajo.
+ *  - piezas: [{id, albaran, referencia, descripcion, cantidad, precioBase, costeSinIva, reembolso}] de sus albaranes.
+ *    Las que tienen Reembolso no se cobran (se han devuelto).
+ *  - albaranesSinPiezas: [{albaran, proveedor, precioConIva}] sin desglose (p. ej. "Otros" a mano): una línea por albarán.
+ *  - margen: '' = PVP de tarifa (precio base); un número = coste sin IVA × (1 + margen).
+ *  - precioHora: precio de la línea de mano de obra (siempre se añade una).
+ */
+function lineasPresupuesto({ piezas, albaranesSinPiezas, margen, precioHora, iva }) {
+  const m = margen === '' || margen == null ? null : parseNumber(margen);
+  const out = [];
+  (piezas || []).filter(p => p.reembolso !== true).forEach(p => {
+    const cant = parseNumber(p.cantidad) > 0 ? parseNumber(p.cantidad) : 1;
+    const coste = parseNumber(p.costeSinIva), pvp = parseNumber(p.precioBase);
+    let precio;
+    if (m !== null && Number.isFinite(m) && Number.isFinite(coste)) precio = round2(coste / cant * (1 + m));
+    else if (Number.isFinite(pvp) && pvp > 0) precio = round2(pvp);
+    else precio = Number.isFinite(coste) ? round2(coste / cant) : 0;
+    out.push({ tipo: 'Pieza', concepto: String(p.descripcion || '').trim(), referencia: String(p.referencia || '').trim(), cantidad: cant, precio, dto: '', idPieza: p.id });
+  });
+  (albaranesSinPiezas || []).forEach(a => {
+    const total = parseNumber(a.precioConIva);
+    if (!(total > 0)) return;
+    const base = round2(total / (1 + iva)), precio = m !== null && Number.isFinite(m) ? round2(base * (1 + m)) : base;
+    out.push({ tipo: 'Pieza', concepto: `Recambios (albarán ${a.albaran || 's/n'}${a.proveedor ? ', ' + a.proveedor : ''})`, referencia: '', cantidad: 1, precio, dto: '', idPieza: '' });
+  });
+  out.push({ tipo: 'Mano de obra', concepto: 'Mano de obra', referencia: '', cantidad: 1, precio: round2(parseNumber(precioHora) || 0), dto: '', idPieza: '' });
+  return out;
+}
+
+/** Nombres de cliente de Coches que aún no están en Clientes (sin repetir, en el orden en que aparecen). */
+function clientesNuevos(nombresCoches, nombresClientes) {
+  const clave = s => String(s == null ? '' : s).trim();
+  const ya = new Set((nombresClientes || []).map(clave).filter(Boolean)), out = [];
+  (nombresCoches || []).map(clave).forEach(n => { if (n && !ya.has(n)) { ya.add(n); out.push(n); } });
+  return out;
+}
+
+/** Qué le falta a un documento para ser una factura completa (avisos, no bloquean). */
+function avisosDocumento(doc, taller) {
+  const a = [];
+  if (!taller.nombre || !taller.nif || !taller.direccion) a.push('Faltan datos del taller en Config (TALLER_NOMBRE, TALLER_NIF, TALLER_DIRECCION)');
+  if (doc.tipo === 'Factura' && !doc.nif) a.push(doc.total > 400 ? 'Cliente sin NIF: una factura de más de 400 € debe llevar NIF y dirección' : 'Cliente sin NIF (factura simplificada)');
+  if (doc.tipo === 'Factura' && doc.nif && !doc.direccion) a.push('Cliente sin dirección');
+  if (!(doc.total > 0)) a.push('Total a 0');
+  return a;
+}
+
 if (typeof module !== 'undefined') {
   module.exports = { IVA_DEFECTO, MESES, round2, parseNumber, normPlate, normAlbaran, albaranOrigen, mapaMatriculas, refKey, jobPrefix, nextJobNumber,
     pickOpenJob, destinoTrabajoViejo, isoValid, daysBetween, quincenaDe, mesDe, MATRICULA_LARGO_MIN_COCHE, ultimoDiaMes, rangoQuincena, esResiduo, lineasParaPiezas, validarAlbaran, AVISO_SIN_TOTAL, completarTotal, hojaQueFalta, quitarAvisoSinTotal, cuadreAlbaran,
-    validarFactura, periodoFactura, clavesAbonos, lineasOmitidasDeBloques, SIN_PIEZA, idPiezaDe, emparejarAbonos, informeAbonos, esMarcaReembolso, aplicarReembolsos, buscarFilaManual, buscarNumeroMalLeido, resolverMatricula, localizarFormula, usaPuntoYComa, compararVersiones, cambiaDiseno };
+    validarFactura, periodoFactura, clavesAbonos, lineasOmitidasDeBloques, SIN_PIEZA, idPiezaDe, emparejarAbonos, informeAbonos, esMarcaReembolso, aplicarReembolsos, buscarFilaManual, buscarNumeroMalLeido, resolverMatricula, localizarFormula, usaPuntoYComa, compararVersiones, cambiaDiseno,
+    siguienteNumeroDoc, fraccionDto, importeLinea, totalesDocumento, lineasPresupuesto, clientesNuevos, avisosDocumento };
 }
