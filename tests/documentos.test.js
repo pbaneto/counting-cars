@@ -53,7 +53,7 @@ test('clientes nuevos desde Coches: sin repetir ni vacíos, y sin tocar los que 
 });
 
 test('plantilla: escapa el HTML y formatea en español', () => {
-  const html = L.htmlDocumento({ tipo: 'Factura', num: 'F-2026-0001', fecha: '2026-11-04', taller: { nombre: 'Taller <X>', nif: 'B1', iban: 'ES00' },
+  const html = L.htmlDocumento({ tipo: 'Factura', num: 'F-2026-0001', fecha: '2026-11-04', presupuesto: 'P-2026-0003', taller: { nombre: 'Taller <X>', nif: 'B1', iban: 'ES00' },
     cliente: { fiscal: 'Ana & Co', nif: '1Z' }, matricula: '1234ABC', coche: 'Mini', lineas: [{ concepto: 'Pieza', cantidad: 1, precio: 1234.5 }],
     totales: { base: 1234.5, iva: 259.25, total: 1493.75 }, ivaPct: 0.21 });
   assert.match(html, /FACTURA/);
@@ -61,7 +61,10 @@ test('plantilla: escapa el HTML y formatea en español', () => {
   assert.match(html, /Ana &amp; Co/);
   assert.match(html, /04\/11\/2026/);
   assert.match(html, /1\.493,75 €/);
-  assert.match(html, /transferencia a ES00/);
+  assert.match(html, /Pago por transferencia/);
+  assert.match(html, /class="iban">ES00</, 'IBAN destacado');
+  assert.match(html, /Presupuesto <b>P-2026-0003<\/b>/, 'la factura dice de qué presupuesto sale');
+  assert.match(html, /TOTAL A PAGAR/);
   assert.doesNotMatch(html, /display:\s*(flex|grid)/, 'el conversor a PDF de Apps Script no entiende flex ni grid');
 });
 
@@ -204,6 +207,7 @@ test('emitir factura: nº correlativo, valores fijos, datos del cliente copiados
   assert.equal(filas(e, 'Líneas documento').filter(l => l['Nº documento'] === r.num).length, 4, 'las líneas se copian a la factura');
   const html = Object.values(e.archivos).find(a => a.nombre && a.nombre.startsWith(r.num)).contenido;
   assert.match(html, /B12345678/); assert.match(html, /Cliente Uno S\.L\./); assert.match(html, /303,04 €/);
+  assert.match(html, new RegExp(`Presupuesto <b>${num}</b>`));
   // Total en la columna Factura del trabajo (estaba vacía)
   assert.equal(filas(e, 'Trabajos').find(t => t['Nº trabajo'] === '0FGJ-1')['Factura'], 303.04);
   // Ni otra factura del mismo presupuesto, ni regenerar el PDF de la factura

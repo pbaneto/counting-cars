@@ -21,66 +21,71 @@ function numEs_(n) { const x = Number(n); return Number.isFinite(x) ? String(Mat
 function fechaEs_(iso) { return iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : ''; }
 
 /**
- * d: {tipo, num, fecha (ISO), taller:{nombre,nif,direccion,telefono,email,iban,pie}, cliente:{fiscal,nif,direccion},
- *     matricula, coche, lineas:[{concepto, referencia, cantidad, precio, dto}], totales:{base,iva,total}, ivaPct, diasValidez}
+ * d: {tipo, num, fecha (ISO), presupuesto (nº del presupuesto de origen, en facturas), taller:{nombre,nif,direccion,telefono,email,iban,pie},
+ *     cliente:{fiscal,nif,direccion}, matricula, coche, lineas:[{concepto, referencia, cantidad, precio, dto}], totales:{base,iva,total},
+ *     ivaPct, diasValidez}
+ * Diseño sencillo: blanco y negro, letra grande en lo que importa (líneas, total y dónde pagar).
  */
 function htmlDocumento(d) {
   const t = d.taller || {}, c = d.cliente || {}, esFact = d.tipo === 'Factura';
-  const dtoTxt = l => { const f = fraccionDto(l.dto); return f ? `${numEs_(f * 100)} %` : ''; };
   const hayDto = d.lineas.some(l => fraccionDto(l.dto));
   const filas = d.lineas.map(l => `<tr>
-      <td>${escHtml_(l.concepto)}${l.referencia ? `<br><span class="ref">${escHtml_(l.referencia)}</span>` : ''}</td>
-      <td class="n">${numEs_(l.cantidad)}</td><td class="n">${euros_(l.precio)}</td>${hayDto ? `<td class="n">${dtoTxt(l)}</td>` : ''}
-      <td class="n">${euros_(importeLinea(l))}</td></tr>`).join('');
-  const contacto = [t.telefono, t.email].filter(Boolean).map(escHtml_).join(' · ');
-  const vehiculo = [d.coche, d.matricula].filter(Boolean).map(escHtml_).join(' · ');
-  const pie = [];
-  if (esFact && t.iban) pie.push(`Forma de pago: transferencia a ${escHtml_(t.iban)}`);
-  if (!esFact && d.diasValidez) pie.push(`Presupuesto válido durante ${escHtml_(d.diasValidez)} días desde su fecha. Precios sujetos a la disponibilidad de las piezas.`);
-  if (t.pie) pie.push(escHtml_(t.pie));
+      <td>${escHtml_(l.concepto)}${l.referencia ? ` <span class="ref">${escHtml_(l.referencia)}</span>` : ''}</td>
+      <td class="n">${numEs_(l.cantidad)}</td><td class="n">${euros_(l.precio)}</td>${hayDto ? `<td class="n">${fraccionDto(l.dto) ? numEs_(fraccionDto(l.dto) * 100) + ' %' : ''}</td>` : ''}
+      <td class="n b">${euros_(importeLinea(l))}</td></tr>`).join('');
+  const linea = xs => xs.filter(Boolean).map(escHtml_).join(' · ');
+  const refs = [`Nº <b>${escHtml_(d.num)}</b>`, `Fecha <b>${fechaEs_(d.fecha)}</b>`];
+  if (esFact && d.presupuesto) refs.push(`Presupuesto <b>${escHtml_(d.presupuesto)}</b>`);
+  const vehiculo = linea([d.coche, d.matricula]);
+  const pago = t.iban
+    ? `<div class="pago"><div class="et">${esFact ? 'Pago por transferencia' : 'Pago por transferencia (al aceptar el presupuesto)'}</div>
+       <div class="iban">${escHtml_(t.iban)}</div><div class="et">Concepto: ${escHtml_(d.num)}${t.nombre ? ' · Titular: ' + escHtml_(t.nombre) : ''}</div></div>`
+    : '';
+  const notas = [];
+  if (!esFact && d.diasValidez) notas.push(`Presupuesto válido ${escHtml_(d.diasValidez)} días. Precios sujetos a la disponibilidad de las piezas.`);
+  if (t.pie) notas.push(escHtml_(t.pie));
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
-  body { font-family: Arial, Helvetica, sans-serif; font-size: 10pt; color: #222; margin: 0; }
-  h1 { font-size: 20pt; margin: 0; color: #523a85; letter-spacing: 1px; }
-  .taller { font-size: 12pt; font-weight: bold; }
-  .gris { color: #666; }
+  body { font-family: Arial, Helvetica, sans-serif; font-size: 11pt; color: #111; margin: 0; }
   table { border-collapse: collapse; width: 100%; }
-  .cab td { vertical-align: top; }
-  .caja { border: 1px solid #ccc; padding: 8px; }
-  .lineas th { background: #523a85; color: #fff; text-align: left; padding: 5px 6px; font-size: 9pt; }
-  .lineas td { border-bottom: 1px solid #ddd; padding: 5px 6px; vertical-align: top; }
+  td { vertical-align: top; }
+  .titulo { font-size: 22pt; font-weight: bold; letter-spacing: 2px; }
+  .peq { font-size: 9pt; color: #555; }
+  .b { font-weight: bold; }
+  .lineas th { text-align: left; font-size: 9pt; color: #555; font-weight: normal; border-bottom: 2px solid #111; padding: 6px 4px; }
+  .lineas td { border-bottom: 1px solid #ddd; padding: 8px 4px; }
   .n, .lineas th.n { text-align: right; white-space: nowrap; }
-  .ref { color: #777; font-size: 8pt; }
-  .tot td { padding: 4px 6px; }
-  .total td { font-size: 12pt; font-weight: bold; border-top: 2px solid #523a85; }
-  .pie { margin-top: 24px; font-size: 8.5pt; color: #555; }
+  .ref { color: #888; font-size: 8.5pt; }
+  .tot td { padding: 3px 4px; }
+  .total td { font-size: 16pt; font-weight: bold; border-top: 2px solid #111; padding-top: 8px; }
+  .pago { border: 2px solid #111; padding: 10px 12px; margin-top: 22px; }
+  .pago .iban { font-size: 15pt; font-weight: bold; letter-spacing: 1px; margin: 4px 0; }
+  .pago .et { font-size: 9pt; color: #444; }
 </style></head><body>
-<table class="cab"><tr>
-  <td style="width:60%"><div class="taller">${escHtml_(t.nombre || 'Nombre del taller (Config ▸ TALLER_NOMBRE)')}</div>
-    ${t.nif ? `NIF ${escHtml_(t.nif)}<br>` : ''}${t.direccion ? `${escHtml_(t.direccion)}<br>` : ''}${contacto ? `<span class="gris">${contacto}</span>` : ''}</td>
-  <td style="text-align:right"><h1>${esFact ? 'FACTURA' : 'PRESUPUESTO'}</h1>
-    <b>Nº ${escHtml_(d.num)}</b><br>Fecha: ${fechaEs_(d.fecha)}</td>
+<table><tr>
+  <td style="width:60%"><div class="titulo">${esFact ? 'FACTURA' : 'PRESUPUESTO'}</div>${refs.join(' &nbsp;·&nbsp; ')}</td>
+  <td class="n"><b>${escHtml_(t.nombre || 'Nombre del taller (Config ▸ TALLER_NOMBRE)')}</b><br>
+    <span class="peq">${t.nif ? 'NIF ' + escHtml_(t.nif) + '<br>' : ''}${t.direccion ? escHtml_(t.direccion) + '<br>' : ''}${linea([t.telefono, t.email])}</span></td>
 </tr></table>
 <br>
-<table class="cab"><tr>
-  <td style="width:55%" class="caja"><span class="gris">Cliente</span><br><b>${escHtml_(c.fiscal || c.nombre)}</b><br>
-    ${c.nif ? `NIF ${escHtml_(c.nif)}<br>` : ''}${c.direccion ? escHtml_(c.direccion) : ''}</td>
-  <td style="width:5%"></td>
-  <td class="caja"><span class="gris">Vehículo</span><br><b>${vehiculo || '—'}</b></td>
+<table><tr>
+  <td style="width:60%"><span class="peq">Cliente</span><br><b>${escHtml_(c.fiscal || c.nombre)}</b><br>
+    <span class="peq">${c.nif ? 'NIF ' + escHtml_(c.nif) + '<br>' : ''}${c.direccion ? escHtml_(c.direccion) : ''}</span></td>
+  <td><span class="peq">Vehículo</span><br><b>${vehiculo || '—'}</b></td>
 </tr></table>
 <br>
 <table class="lineas">
   <tr><th>Concepto</th><th class="n">Cant.</th><th class="n">Precio</th>${hayDto ? '<th class="n">Dto.</th>' : ''}<th class="n">Importe</th></tr>
   ${filas}
 </table>
-<br>
-<table class="tot"><tr><td style="width:60%"></td><td>
+<table class="tot" style="margin-top:12px"><tr><td style="width:55%"></td><td>
   <table>
     <tr><td>Base imponible</td><td class="n">${euros_(d.totales.base)}</td></tr>
     <tr><td>IVA ${numEs_(d.ivaPct * 100)} %</td><td class="n">${euros_(d.totales.iva)}</td></tr>
-    <tr class="total"><td>TOTAL</td><td class="n">${euros_(d.totales.total)}</td></tr>
+    <tr class="total"><td>${esFact ? 'TOTAL A PAGAR' : 'TOTAL'}</td><td class="n">${euros_(d.totales.total)}</td></tr>
   </table>
 </td></tr></table>
-${pie.length ? `<div class="pie">${pie.join('<br>')}</div>` : ''}
+${pago}
+${notas.length ? `<p class="peq" style="margin-top:18px">${notas.join('<br>')}</p>` : ''}
 </body></html>`;
 }
 

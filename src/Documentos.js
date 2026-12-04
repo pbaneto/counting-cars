@@ -182,7 +182,7 @@ function generarPdfDocumento_(num) {
   const cli = esFact ? { nombre: v['Cliente'], fiscal: v['Nombre fiscal'] || v['Cliente'], nif: v['NIF'], direccion: v['Dirección'] } : datosCliente_(v['Cliente']);
   const coche = leerTabla_(HOJA.COCHES).filas.find(f => normPlate(f.v['Matrícula']) === normPlate(v['Matrícula']));
   const fecha = aISO_(v['Fecha']) || hoyISO_();
-  const html = htmlDocumento({ tipo: v['Tipo'], num, fecha, taller, cliente: cli, matricula: v['Matrícula'], coche: coche ? coche.v['Coche'] : '',
+  const html = htmlDocumento({ tipo: v['Tipo'], num, fecha, presupuesto: esFact ? v['Presupuesto'] : '', taller, cliente: cli, matricula: v['Matrícula'], coche: coche ? coche.v['Coche'] : '',
     lineas: d.lineas, totales: tot, ivaPct: iva, diasValidez: cfgNum_('DIAS_VALIDEZ_PRESUPUESTO') });
   const carpeta = carpetaDocumentos_(esFact ? 'CARPETA_FACTURAS' : 'CARPETA_PRESUPUESTOS', esFact ? 'Facturas' : 'Presupuestos', fecha.slice(0, 4));
   const nombre = `${num} ${cli.nombre} ${v['Matrícula'] || ''}`.replace(/[^\p{L}\p{N} ._-]/gu, '').replace(/\s+/g, ' ').trim() + '.pdf';
