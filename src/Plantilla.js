@@ -38,14 +38,15 @@ function htmlDocumento(d) {
   if (esFact && d.presupuesto) refs.push(`Presupuesto <b>${escHtml_(d.presupuesto)}</b>`);
   const vehiculo = linea([d.coche, d.matricula]);
   const pago = t.iban
-    ? `<div class="pago"><div class="et">${esFact ? 'Pago por transferencia' : 'Pago por transferencia (al aceptar el presupuesto)'}</div>
-       <div class="iban">${escHtml_(t.iban)}</div><div class="et">Concepto: ${escHtml_(d.num)}${t.nombre ? ' · Titular: ' + escHtml_(t.nombre) : ''}</div></div>`
+    ? `<div class="pago"><span class="et">${esFact ? 'Pago por transferencia' : 'Pago por transferencia (al aceptar el presupuesto)'}:</span>
+       <b class="iban">${escHtml_(t.iban)}</b><br><span class="et">Concepto: ${escHtml_(d.num)}${t.nombre ? ' · Titular: ' + escHtml_(t.nombre) : ''}</span></div>`
     : '';
   const notas = [];
   if (!esFact && d.diasValidez) notas.push(`Presupuesto válido ${escHtml_(d.diasValidez)} días. Precios sujetos a la disponibilidad de las piezas.`);
   if (t.pie) notas.push(escHtml_(t.pie));
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
   body { font-family: Arial, Helvetica, sans-serif; font-size: 11pt; color: #111; margin: 0; }
+  .hoja { padding: 36px 44px 24px 44px; }
   table { border-collapse: collapse; width: 100%; }
   td { vertical-align: top; }
   .titulo { font-size: 22pt; font-weight: bold; letter-spacing: 2px; }
@@ -57,10 +58,9 @@ function htmlDocumento(d) {
   .ref { color: #888; font-size: 8.5pt; }
   .tot td { padding: 3px 4px; }
   .total td { font-size: 16pt; font-weight: bold; border-top: 2px solid #111; padding-top: 8px; }
-  .pago { border: 2px solid #111; padding: 10px 12px; margin-top: 22px; }
-  .pago .iban { font-size: 15pt; font-weight: bold; letter-spacing: 1px; margin: 4px 0; }
-  .pago .et { font-size: 9pt; color: #444; }
-</style></head><body>
+  .pago { border-top: 1px solid #ccc; padding-top: 8px; margin-top: 22px; font-size: 10pt; }
+  .pago .et { color: #555; }
+</style></head><body><div class="hoja">
 <table><tr>
   <td style="width:60%"><div class="titulo">${esFact ? 'FACTURA' : 'PRESUPUESTO'}</div>${refs.join(' &nbsp;·&nbsp; ')}</td>
   <td class="n"><b>${escHtml_(t.nombre || 'Nombre del taller (Config ▸ TALLER_NOMBRE)')}</b><br>
@@ -86,7 +86,7 @@ function htmlDocumento(d) {
 </td></tr></table>
 ${pago}
 ${notas.length ? `<p class="peq" style="margin-top:18px">${notas.join('<br>')}</p>` : ''}
-</body></html>`;
+</div></body></html>`;
 }
 
 if (typeof module !== 'undefined') module.exports = { htmlDocumento, euros_, fechaEs_ };
