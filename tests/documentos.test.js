@@ -201,6 +201,13 @@ test('Líneas documento: oculta, se abre desde Presupuestos filtrada por uno y n
   const [titulo, html] = e.log.dialogos.pop();
   assert.equal(titulo, `PDF de ${p1}`);
   assert.match(html, /drive\.google\.com\/file\/d\/[\w-]+\/preview/);
+  // Sin el permiso de las ventanas: el PDF se genera igual, sin error
+  e.log.sinPermisoDialogos = true;
+  e.run('verLineasDocumento()');
+  e.run('generarPdf()');
+  e.log.sinPermisoDialogos = false;
+  assert.ok(e.ss.getActiveSheet().getName() === 'Presupuestos' && /Ver PDF/.test(e.log.toasts.pop()));
+  sinErrores(e);
   e.run('verLineasDocumento()');
   // Generar PDF desde «Líneas documento», con una fila vacía (o los totales) seleccionada: el documento es el del filtro
   sh.getRange(r + 1, 3).activate();

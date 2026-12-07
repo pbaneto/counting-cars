@@ -388,6 +388,8 @@ function irADocumento_(num) {
 /**
  * Vista previa del PDF en una ventana dentro de la hoja. Un script no puede abrir una pestaña del navegador por su
  * cuenta (lo bloquea como ventana emergente): para eso está el enlace, que la abre con el clic.
+ * La ventana necesita el permiso script.container.ui (los avisos de ui.alert no): quien aún no lo ha autorizado se
+ * queda sin vista previa, pero el PDF ya está hecho y no debe salirle un error.
  */
 function verPdf_(url, num) {
   const id = idDeEnlace_(url);
@@ -396,5 +398,11 @@ function verPdf_(url, num) {
 a{display:inline-block;margin:8px 0;padding:6px 14px;background:#1a73e8;color:#fff;border-radius:4px;text-decoration:none}</style>
 <a href="${urlPdf_(id)}" target="_blank">Abrir en pestaña nueva</a>
 <iframe src="https://drive.google.com/file/d/${id}/preview"></iframe>`;
-  SpreadsheetApp.getUi().showModalDialog(HtmlService.createHtmlOutput(html).setWidth(1000).setHeight(760), `PDF de ${num}`);
+  try {
+    SpreadsheetApp.getUi().showModalDialog(HtmlService.createHtmlOutput(html).setWidth(1000).setHeight(760), `PDF de ${num}`);
+  } catch (e) {
+    if (!/script\.container\.ui/.test(e.message)) throw e;
+    log_('AVISO', 'verPdf', num, 'Sin permiso para la vista previa: ejecuta probarAcceso desde el editor de Apps Script y acepta los permisos');
+    toast_(`PDF de ${num} guardado: ábrelo con «Ver PDF» de su fila.`, '📄 PDF', 8);
+  }
 }
