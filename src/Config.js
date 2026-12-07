@@ -13,12 +13,12 @@ const TZ = 'Europe/Madrid';
  *  - MENOR: sólo diseño (formato, colores, fórmulas, paneles): la hoja lo reaplica sola.
  *  - PARCHE: arreglo de código que no toca la hoja.
  */
-const VERSION = '12.0.4';
+const VERSION = '14.0.0';
 
 const HOJA = {
   ALB: 'Albaranes', TRAB: 'Trabajos', PIEZAS: 'Piezas', ABONOS: 'Abonos', CUADRE: 'Cuadre RM', COCHES: 'Coches', RESUMEN: 'Resumen',
   FACT: 'Facturas RM', LINEAS: 'Líneas RM', CONFIG: 'Config', REG: 'Registro', DIAG: 'Diagnóstico',
-  CLIENTES: 'Clientes', FICHA: 'Ficha cliente', DOCS: 'Presupuestos y facturas', LDOC: 'Líneas documento',
+  CLIENTES: 'Clientes', FICHA: 'Ficha cliente', PRES: 'Presupuestos', FACTS: 'Facturas', LDOC: 'Líneas documento',
 };
 
 const ESQUEMA = {
@@ -61,18 +61,25 @@ const ESQUEMA = {
     entradas: ['Nombre', 'Nombre fiscal', 'NIF', 'Teléfono', 'Email', 'Dirección', 'CP', 'Población', 'Notas'],
     filasFormato: 600,
   },
-  'Presupuestos y facturas': {
-    // Una fila por documento. Presupuesto: nº al crearlo (P-2026-0001), totales por fórmula mientras es borrador.
-    // Factura: nº correlativo al emitirla (F-2026-0001), totales y datos del cliente copiados como valores y PDF en Drive.
-    cabeceras: ['Tipo', 'Nº', 'Fecha', 'Cliente', 'Matrícula', 'Nº trabajo', 'Base imponible', 'IVA', 'Total', 'Estado', 'Ver PDF',
-      'Presupuesto', 'Factura', 'Avisos', 'Nombre fiscal', 'NIF', 'Dirección', 'Enlace PDF'],
-    visibles: 14,
-    entradas: ['Tipo', 'Nº', 'Fecha', 'Cliente', 'Matrícula', 'Nº trabajo', 'Estado', 'Ver PDF', 'Presupuesto', 'Factura', 'Avisos',
+  'Presupuestos': {
+    // Una fila por presupuesto: nº al crearlo (P-2026-0001) y totales por fórmula sobre sus líneas.
+    cabeceras: ['Nº', 'Fecha', 'Cliente', 'Matrícula', 'Nº trabajo', 'Base imponible', 'IVA', 'Total', 'Estado', 'Ver PDF',
+      'Factura', 'Avisos', 'Enlace PDF'],
+    visibles: 12,
+    entradas: ['Nº', 'Fecha', 'Cliente', 'Matrícula', 'Nº trabajo', 'Estado', 'Ver PDF', 'Factura', 'Avisos', 'Enlace PDF'],
+    filasFormato: 0,
+  },
+  'Facturas': {
+    // Nº correlativo al emitirla (F-2026-0001); totales y datos del cliente copiados como valores y PDF en Drive.
+    cabeceras: ['Nº', 'Fecha', 'Cliente', 'Matrícula', 'Nº trabajo', 'Base imponible', 'IVA', 'Total', 'Ver PDF', 'Presupuesto',
+      'Avisos', 'Nombre fiscal', 'NIF', 'Dirección', 'Enlace PDF'],
+    visibles: 11,
+    entradas: ['Nº', 'Fecha', 'Cliente', 'Matrícula', 'Nº trabajo', 'Base imponible', 'IVA', 'Total', 'Ver PDF', 'Presupuesto', 'Avisos',
       'Nombre fiscal', 'NIF', 'Dirección', 'Enlace PDF'],
     filasFormato: 0,
   },
   'Líneas documento': {
-    cabeceras: ['Nº documento', 'Tipo', 'Concepto', 'Referencia', 'Cantidad', 'Precio', 'Dto', 'Importe', 'ID pieza'],
+    cabeceras: ['Nº documento', 'Tipo', 'Concepto', 'Referencia', 'Cantidad', 'Precio', 'Dto', 'Importe', 'IVA', 'ID pieza'],
     entradas: ['Nº documento', 'Tipo', 'Concepto', 'Referencia', 'Cantidad', 'Precio', 'Dto', 'ID pieza'],
     filasFormato: 3000,
   },
@@ -123,14 +130,12 @@ const CONFIG_DEFECTO = [
   ['SERIE_PRESUPUESTOS', 'P', 'Serie de los presupuestos: P → P-2026-0001'],
   ['MARGEN_PIEZAS', '', 'Precio de las piezas en presupuestos. Vacío = PVP de tarifa (Precio base). Un número (0,30) = coste sin IVA + ese margen'],
   ['PRECIO_HORA', 0, 'Precio sin IVA de la línea de mano de obra que se añade a cada presupuesto (luego se cambia a mano)'],
-  ['DIAS_VALIDEZ_PRESUPUESTO', 30, 'Días de validez que se imprimen en los presupuestos'],
   ['TALLER_NOMBRE', '', 'Nombre o razón social del taller (sale en los PDF)'],
   ['TALLER_NIF', '', 'NIF del taller'],
   ['TALLER_DIRECCION', '', 'Dirección completa del taller'],
   ['TALLER_TELEFONO', '', 'Teléfono del taller'],
   ['TALLER_EMAIL', '', 'Email del taller'],
-  ['TALLER_IBAN', '', 'IBAN para el pago (sale en las facturas)'],
-  ['PIE_DOCUMENTOS', '', 'Texto opcional al pie de presupuestos y facturas'],
+  ['TALLER_IBAN', '', 'IBAN para el pago por transferencia (sale al pie de presupuestos y facturas)'],
 ];
 
 /**
@@ -173,7 +178,7 @@ const GRUPOS = {
 const GRUPO_HOJA = {
   [HOJA.ALB]: 'taller', [HOJA.TRAB]: 'taller', [HOJA.PIEZAS]: 'taller', [HOJA.COCHES]: 'taller',
   [HOJA.ABONOS]: 'rm', [HOJA.CUADRE]: 'rm', [HOJA.FACT]: 'rm', [HOJA.LINEAS]: 'rm',
-  [HOJA.CLIENTES]: 'clientes', [HOJA.FICHA]: 'clientes', [HOJA.DOCS]: 'clientes', [HOJA.LDOC]: 'clientes',
+  [HOJA.CLIENTES]: 'clientes', [HOJA.FICHA]: 'clientes', [HOJA.PRES]: 'clientes', [HOJA.FACTS]: 'clientes', [HOJA.LDOC]: 'clientes',
   [HOJA.RESUMEN]: 'resumen', [HOJA.CONFIG]: 'sistema', [HOJA.REG]: 'sistema', [HOJA.DIAG]: 'sistema',
 };
 function grupo_(nombre) { return GRUPOS[GRUPO_HOJA[nombre] || 'sistema']; }

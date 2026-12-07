@@ -340,3 +340,7 @@ test('localizarFormula: ";" y decimal con coma fuera de las comillas (Sheets en 
   assert.equal(L.usaPuntoYComa('en_US'), false);
   assert.equal(L.usaPuntoYComa('de_CH'), false);
 });
+
+test('clientesNuevos: sin repetir ni distinguir mayúsculas, con el nombre tal como está en Coches', () => {
+  assert.deepEqual(L.clientesNuevos(['Ana', ' ANA ', 'Luis', 'luis', '', 'Eva'], ['ana']), ['Luis', 'Eva']);
+});

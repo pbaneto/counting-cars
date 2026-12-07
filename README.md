@@ -17,16 +17,16 @@ el resto son fórmulas de la hoja. Diseñado para que sea sencillo de entender y
 | **Resumen** | Ingresos, recambios y beneficio por mes, gastos fijos y gráficos anuales. |
 | **Clientes** | Un cliente por fila: su **Nombre** es el texto de la columna Cliente de Coches (así un cliente tiene varios coches); NIF, dirección… para facturar. Un cliente nuevo escrito en Coches se añade solo. |
 | **Ficha cliente** | Se elige el cliente en B1 y salen sus datos, coches, trabajos, presupuestos y facturas (con su PDF) y lo pendiente de cobro. Sólo fórmulas. |
-| **Presupuestos y facturas** | Una fila por documento. *Líneas documento*: sus líneas (concepto, cantidad, precio, dto; el importe es fórmula). |
+| **Presupuestos**, **Facturas** | Una fila por documento. *Líneas documento* (oculta): las líneas de los dos (concepto, cantidad, precio, dto; importe e IVA son fórmulas). |
 | *Facturas RM, Líneas RM* | Datos leídos de las facturas quincenales (una fila por línea) y de los albaranes de abono escaneados. En cada abono, **ID pieza** = la pieza abonada (se pone sola; se corrige a mano, `NO` = de ninguna). |
 | *Config, Registro, Diagnóstico* | Ajustes, historial de incidencias y buscador de problemas. |
 
 Presupuestos y facturas (menú **Counting Cars ▸ Presupuestos y facturas**):
 
-1. **Nuevo presupuesto** con una fila de Trabajos seleccionada: líneas con las piezas de sus albaranes **sin** las de Reembolso (precio = PVP de tarifa, o coste + `MARGEN_PIEZAS`) y una de mano de obra (`PRECIO_HORA`). Desde una fila de Coches: sólo la mano de obra. Nº `P-2026-0001`.
-2. Al crearlo, *Líneas documento* queda filtrada por ese presupuesto (sus líneas y las filas vacías, para añadir más). Se retocan precios (sin IVA), cantidades o descuentos, o se añaden filas con su nº, y **Generar PDF** lo guarda en `Drive/Taller/Presupuestos/<año>` (se puede regenerar: el PDF anterior va a la papelera).
-3. **Emitir factura** sobre el presupuesto: nº correlativo sin huecos `F-2026-0001` (con bloqueo), líneas copiadas, totales y datos del cliente guardados como valores, PDF en `Drive/Taller/Facturas/<año>`, total en la columna Factura del trabajo (sólo si estaba vacía) y filas protegidas (con aviso). Una factura emitida no se regenera ni se renumera: si hay un error, rectificativa.
-   *Ver las líneas del documento seleccionado* / *Ver todas las líneas* cambian el filtro. El filtro se pone al final de cada acción (después de escribir), por la regla de los filtros de abajo.
+1. **Nuevo presupuesto** con una fila de Trabajos seleccionada: líneas con las piezas de sus albaranes **sin** las de Reembolso (precio = PVP de tarifa, o coste + `MARGEN_PIEZAS`) y una de mano de obra (`PRECIO_HORA`). Nº `P-2026-0001`.
+2. *Líneas documento* está oculta: se abre al crear el presupuesto o con **Editar las líneas del presupuesto seleccionado** (en Presupuestos), filtrada por ese presupuesto (sus líneas y las filas vacías, para añadir más; una línea nueva sin nº recibe el del presupuesto). Se retocan precios (sin IVA), cantidades o descuentos y **Generar PDF** lo guarda en `Drive/Taller/Presupuestos/<año>` (se puede regenerar: el PDF anterior va a la papelera). El filtro se pone al final de cada acción (después de escribir), por la regla de los filtros de abajo; la pestaña se vuelve a ocultar al abrir la hoja y al generar el PDF o emitir la factura.
+3. **Emitir factura** sobre el presupuesto: nº correlativo sin huecos `F-2026-0001` (con bloqueo), líneas copiadas, totales y datos del cliente guardados como valores, fila en *Facturas*, PDF en `Drive/Taller/Facturas/<año>`, total en la columna Factura del trabajo (sólo si estaba vacía) y filas protegidas (con aviso). Una factura emitida no se regenera ni se renumera: si hay un error, rectificativa.
+   PDF: cliente a la izquierda y taller a la derecha, líneas con su IVA y total, y al pie sólo «Pago por transferencia a `TALLER_IBAN`». El presupuesto no lleva título; la factura, «FACTURA». El IVA total es la suma del de cada línea.
 4. Datos del taller, series y carpetas: claves `TALLER_*`, `SERIE_*`, `CARPETA_FACTURAS` / `CARPETA_PRESUPUESTOS` en Config.
 
 Reglas clave:

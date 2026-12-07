@@ -100,6 +100,7 @@ const FORMULAS = {
       const l = letras_(HOJA.LDOC), C = `${l['Cantidad']}${r}`, P = `${l['Precio']}${r}`;
       return `=IF(OR(${C}="",${P}=""),"",ROUND(${C}*${P}*(1-N(${l['Dto']}${r})),2))`;
     },
+    'IVA': r => { const I = `${letras_(HOJA.LDOC)['Importe']}${r}`; return `=IF(${I}="","",ROUND(${I}*IVA,2))`; },
   },
 
   'Líneas RM': {

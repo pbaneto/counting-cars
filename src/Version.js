@@ -18,17 +18,45 @@ const PROP_DISENO_PENDIENTE_ = 'DISENO_PENDIENTE';
  * versión guardada en la hoja impide que vuelva a hacer falta.
  */
 const MIGRACIONES = {
-  // Piezas de las 2ªs hojas ya guardadas: el Registro dice cuántas trajo cada una, y son las últimas (por ID) de su albarán.
-  '11.0.0': () => {
-    const alb = leerTabla_(HOJA.ALB), piezas = leerTabla_(HOJA.PIEZAS), pdfs = pdfsPorFila_(alb);
-    leerTabla_(HOJA.REG).filas.forEach(r => {
-      const m = /^Albarán (\S+) completado con su 2ª hoja \(.+\): total .*, (\d+) pieza/.exec(String(r.v['Mensaje']));
-      if (!m || m[2] === '0') return;
-      const f = alb.filas.find(x => normAlbaran(x.v['Nº albarán']) === m[1]), ids = (f && pdfs[f.fila]) || [];
-      if (ids.length !== 2) { log_('AVISO', 'migración 11.0.0', m[1], 'El albarán no tiene dos hojas en «Ver PDF»: el enlace de sus piezas se queda como estaba'); return; }
-      piezasDeAlbaran_(piezas, m[1]).filter(p => p.v['Origen'] === 'Escaneo').sort((a, b) => a.v['ID'] - b.v['ID']).slice(-m[2])
-        .forEach(p => enlazarFilasPiezas_(piezas, [p.fila], m[1], urlPdf_(ids[1])));
-    });
+  // «Presupuestos y facturas» se separa en Presupuestos y Facturas; Líneas documento gana la columna IVA; los estados
+  // de presupuesto quedan en Borrador, Emitido y Facturado; fuera de Config la validez y el pie de los PDF.
+  '14.0.0': () => {
+    const ss = ss_(), ld = hoja_(HOJA.LDOC);
+    const cabL = ld.getRange(1, 1, 1, Math.max(ld.getLastColumn(), 1)).getValues()[0].map(x => String(x).trim());
+    if (cabL.indexOf('IVA') < 0 && cabL.indexOf('Importe') >= 0) {
+      ld.insertColumnBefore(cabL.indexOf('Importe') + 2);
+      ld.getRange(1, cabL.indexOf('Importe') + 2).setValue('IVA');
+      delete _letras[HOJA.LDOC];
+    }
+
+    const vieja = ss.getSheetByName('Presupuestos y facturas');
+    if (vieja) {
+      crearHojasQueFalten_();
+      [HOJA.PRES, HOJA.FACTS].forEach(n => { escribirCabeceras_(hoja_(n), ESQUEMA[n].cabeceras); delete _letras[n]; });
+      const todo = vieja.getDataRange().getValues(), cab = todo[0].map(x => String(x).trim());
+      const pres = leerTabla_(HOJA.PRES), facts = leerTabla_(HOJA.FACTS);
+      const ya = new Set(pres.filas.concat(facts.filas).map(f => String(f.v['Nº']).trim()));  // por si se cortó a medias
+      const docs = todo.slice(1).map(r => { const v = {}; cab.forEach((h, i) => { if (h) v[h] = r[i]; }); return v; })
+        .filter(v => String(v['Nº'] || '').trim() && !ya.has(String(v['Nº']).trim()));
+      const verPdf = v => { const url = String(v['Enlace PDF'] || '').trim(); return url ? loc_(`=HYPERLINK("${url}","Ver PDF")`) : ''; };
+      const copia = (v, hs) => { const o = {}; hs.forEach(h => { o[h] = v[h] == null ? '' : v[h]; }); return o; };
+      const estado = { 'Enviado': 'Emitido', 'Aceptado': 'Emitido', 'Rechazado': 'Emitido' };
+      agregarFilas_(pres, docs.filter(v => v['Tipo'] !== TIPO_DOC.FACT).map((v, k) => Object.assign(
+        copia(v, ['Nº', 'Fecha', 'Cliente', 'Matrícula', 'Nº trabajo', 'Factura', 'Avisos', 'Enlace PDF']),
+        { 'Estado': estado[v['Estado']] || v['Estado'] || 'Borrador', 'Ver PDF': verPdf(v) }, formulasTotales_(pres.libre + k))));
+      const fs = docs.filter(v => v['Tipo'] === TIPO_DOC.FACT);
+      const filasF = agregarFilas_(facts, fs.map(v => Object.assign(
+        copia(v, ['Nº', 'Fecha', 'Cliente', 'Matrícula', 'Nº trabajo', 'Base imponible', 'IVA', 'Total', 'Presupuesto', 'Avisos', 'Nombre fiscal', 'NIF', 'Dirección', 'Enlace PDF']),
+        { 'Ver PDF': verPdf(v) })));
+      // Las protecciones de las facturas se van con la pestaña vieja; las de sus líneas siguen en Líneas documento.
+      filasF.forEach((r, k) => facts.sh.getRange(r, 1, 1, anchoTabla_(facts)).protect().setDescription(`Factura emitida ${fs[k]['Nº']}`).setWarningOnly(true));
+      ss.deleteSheet(vieja);
+      log_('INFO', 'migración 14.0.0', '', `«Presupuestos y facturas» separada: ${docs.length - filasF.length} presupuestos y ${filasF.length} facturas`);
+    }
+
+    const cfg = leerTabla_(HOJA.CONFIG);
+    borrarFilas_(cfg.sh, cfg.filas.filter(f => ['DIAS_VALIDEZ_PRESUPUESTO', 'PIE_DOCUMENTOS'].indexOf(String(f.v['Clave']).trim()) >= 0).map(f => f.fila));
+    _cfg = null;
   },
 };
 

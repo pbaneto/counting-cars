@@ -343,9 +343,6 @@ test('albarán de dos hojas: «Ver PDF» enlaza las dos, en el mismo lote o en o
   e.run('actualizarAbonos()');
   assert.deepEqual(enlaces().map(x => x.url), porHoja, 'y se conserva');
 
-  enlaces()[1].url = url('h1.pdf');
-  e.run("MIGRACIONES['11.0.0']()");
-  assert.deepEqual(enlaces().map(x => x.url), porHoja, 'la migración lo pone en las que ya estaban');
   enlaces()[1].url = 'https://drive.google.com/file/d/otro/view';
   e.run('actualizarAbonos()');
   assert.equal(enlaces()[1].url, url('h1.pdf'), 'un enlace que no es de su albarán se cambia por la 1ª hoja');

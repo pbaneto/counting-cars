@@ -8,12 +8,10 @@ function alAbrir() {
     .addItem('Coches: ir a la primera fila libre (Ctrl+Alt+Shift+1)', 'irAFilaLibreCoches')
     .addSeparator()
     .addSubMenu(SpreadsheetApp.getUi().createMenu('Presupuestos y facturas')
-      .addItem('Nuevo presupuesto (fila de Trabajos o Coches)', 'nuevoPresupuesto')
+      .addItem('Nuevo presupuesto del trabajo seleccionado', 'nuevoPresupuesto')
+      .addItem('Editar las líneas del presupuesto seleccionado', 'verLineasDocumento')
       .addItem('Generar PDF del presupuesto seleccionado', 'generarPdf')
       .addItem('Emitir factura del presupuesto seleccionado', 'emitirFactura')
-      .addSeparator()
-      .addItem('Ver las líneas del documento seleccionado', 'verLineasDocumento')
-      .addItem('Ver todas las líneas', 'verTodasLasLineas')
       .addSeparator()
       .addItem('Ficha del cliente de la fila seleccionada', 'verFichaCliente'))
     .addSeparator()
@@ -29,7 +27,10 @@ function alAbrir() {
   ejecutar_('alAbrir', () => {
     const lock = LockService.getScriptLock();
     if (!lock.tryLock(1000)) return;
-    try { if (actualizarHoja_(false)) toast_(`Hoja actualizada a la versión ${VERSION}.`); } finally { lock.releaseLock(); }
+    try {
+      if (actualizarHoja_(false)) toast_(`Hoja actualizada a la versión ${VERSION}.`);
+      ocultarLineas_(true);
+    } finally { lock.releaseLock(); }
   }, true);
 }
 
@@ -60,7 +61,8 @@ function alEditar(e) {
       else if (nombre === HOJA.PIEZAS) editarPiezas_(r0, n, c0, nc);
       else if (nombre === HOJA.ABONOS) editarAbonos_(r0, n, c0);
       else if (nombre === HOJA.LINEAS) editarLineas_(r0, n, c0, nc);
-      else if (nombre === HOJA.CLIENTES || nombre === HOJA.LDOC) editarConFormulas_(nombre, r0, n, c0, nc);
+      else if (nombre === HOJA.CLIENTES) editarConFormulas_(nombre, r0, n, c0, nc);
+      else if (nombre === HOJA.LDOC) editarLineasDocumento_(r0, n, c0, nc);
       else editarCoches_(r0, n);
       crono.paso(`editar ${nombre}`);
       crono.fin();
@@ -279,7 +281,7 @@ function editarLineas_(r0, n, c0, nc) {
   actualizarInformeAbonos_();
 }
 
-/** Clientes y Líneas documento: una fila escrita a mano recibe sus fórmulas (Coches, Importe). */
+/** Clientes y Líneas documento: una fila escrita a mano recibe sus fórmulas (Coches; Importe e IVA). */
 function editarConFormulas_(nombre, r0, n, c0, nc) {
   const tab = leerTabla_(nombre);
   for (let r = Math.max(r0, tab.fc + 1); r < r0 + n; r++) {

@@ -516,10 +516,13 @@ function importeLinea(l) {
   return round2(c * p * (1 - fraccionDto(l.dto)));
 }
 
-/** Totales de un documento: la base es la suma de importes; el IVA se redondea una vez sobre la base. */
+/** IVA de una línea, a 2 decimales (igual que la columna IVA de la hoja). */
+function ivaLinea(l, iva) { return round2(importeLinea(l) * iva); }
+
+/** Totales de un documento: suma de importes y suma del IVA de cada línea (así cuadra con la columna IVA del PDF). */
 function totalesDocumento(lineas, iva) {
   const base = round2(lineas.reduce((s, l) => s + importeLinea(l), 0));
-  const cuota = round2(base * iva);
+  const cuota = round2(lineas.reduce((s, l) => s + ivaLinea(l, iva), 0));
   return { base, iva: cuota, total: round2(base + cuota) };
 }
 
@@ -555,9 +558,11 @@ function lineasPresupuesto({ piezas, albaranesSinPiezas, margen, precioHora, iva
 
 /** Nombres de cliente de Coches que aún no están en Clientes (sin repetir, en el orden en que aparecen). */
 function clientesNuevos(nombresCoches, nombresClientes) {
-  const clave = s => String(s == null ? '' : s).trim();
+  const limpio = s => String(s == null ? '' : s).trim();
+  // Sin distinguir mayúsculas, como COUNTIF y FILTER de la hoja: «Javi» y «JAVI» son el mismo cliente.
+  const clave = s => limpio(s).toLowerCase();
   const ya = new Set((nombresClientes || []).map(clave).filter(Boolean)), out = [];
-  (nombresCoches || []).map(clave).forEach(n => { if (n && !ya.has(n)) { ya.add(n); out.push(n); } });
+  (nombresCoches || []).map(limpio).forEach(n => { if (n && !ya.has(clave(n))) { ya.add(clave(n)); out.push(n); } });
   return out;
 }
 
@@ -565,7 +570,7 @@ function clientesNuevos(nombresCoches, nombresClientes) {
 function avisosDocumento(doc, taller) {
   const a = [];
   if (!taller.nombre || !taller.nif || !taller.direccion) a.push('Faltan datos del taller en Config (TALLER_NOMBRE, TALLER_NIF, TALLER_DIRECCION)');
-  if (doc.tipo === 'Factura' && !doc.nif) a.push(doc.total > 400 ? 'Cliente sin NIF: una factura de más de 400 € debe llevar NIF y dirección' : 'Cliente sin NIF (factura simplificada)');
+  if (doc.tipo === 'Factura' && !doc.nif) a.push('Cliente sin NIF');
   if (doc.tipo === 'Factura' && doc.nif && !doc.direccion) a.push('Cliente sin dirección');
   if (!(doc.total > 0)) a.push('Total a 0');
   return a;
@@ -575,5 +580,5 @@ if (typeof module !== 'undefined') {
   module.exports = { IVA_DEFECTO, MESES, round2, parseNumber, normPlate, normAlbaran, albaranOrigen, mapaMatriculas, refKey, jobPrefix, nextJobNumber,
     pickOpenJob, destinoTrabajoViejo, isoValid, daysBetween, quincenaDe, mesDe, MATRICULA_LARGO_MIN_COCHE, ultimoDiaMes, rangoQuincena, esResiduo, lineasParaPiezas, validarAlbaran, AVISO_SIN_TOTAL, completarTotal, hojaQueFalta, quitarAvisoSinTotal, cuadreAlbaran,
     validarFactura, periodoFactura, clavesAbonos, lineasOmitidasDeBloques, SIN_PIEZA, idPiezaDe, emparejarAbonos, informeAbonos, esMarcaReembolso, aplicarReembolsos, buscarFilaManual, buscarNumeroMalLeido, resolverMatricula, localizarFormula, usaPuntoYComa, compararVersiones, cambiaDiseno,
-    siguienteNumeroDoc, fraccionDto, importeLinea, totalesDocumento, lineasPresupuesto, clientesNuevos, avisosDocumento };
+    siguienteNumeroDoc, fraccionDto, importeLinea, ivaLinea, totalesDocumento, lineasPresupuesto, clientesNuevos, avisosDocumento };
 }

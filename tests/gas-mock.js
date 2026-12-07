@@ -153,7 +153,10 @@ class Hoja {
     else this.grid.set(r + ',' + c, { v, f: '' });
   }
   getName() { return this.name; } getSheetId() { return this.id; }
-  activate() { this.ss.activa = this; return this; }
+  activate() { this.ss.activa = this; this.oculto = false; return this; }
+  hideSheet() { this.oculto = true; if (this.ss.activa === this) this.ss.activa = this.ss.sheets.find(x => !x.oculto); return this; }
+  showSheet() { this.oculto = false; return this; }
+  isSheetHidden() { return !!this.oculto; }
   getActiveRange() { return this.activa ? new Rango(this, this.activa[0], this.activa[1], 1, 1) : null; }
   getMaxRows() { this.ss.io.leer(`${this.name}.getMaxRows`); return this.maxRows; }
   insertRowsAfter(n, k) { this.maxRows += k; this.ss.io.escrito = true; }
@@ -242,6 +245,7 @@ class Hoja {
   getLastColumn() { let m = 0; this.grid.forEach((x, k) => { const c = Number(k.split(',')[1]); if (c > m) m = c; }); return m; }
   getDataRange() { return new Rango(this, 1, 1, Math.max(this.getLastRow(), 1), Math.max(this.getLastColumn(), 1)); }
   getRange(a, b, c, d) { if (typeof a === 'string') { const [r, cc, nr, nc] = parseA1(a); return new Rango(this, r, cc, nr, nc); } return new Rango(this, a, b, c || 1, d || 1); }
+  getRangeList(a1s) { const rs = a1s.map(a => this.getRange(a)); return { getRanges: () => rs, activate: () => { this.seleccion = rs.map(r => r.r); rs[0].activate(); } }; }
   getProtections() { return []; } getCharts() { return []; } newChart() { return chain(); } insertChart() {} removeChart() {} setTabColor() {}
   /** Como Sheets: una regla de formato condicional no puede leer otra pestaña, ni directamente ni con un rango con nombre. */
   getConditionalFormatRules() { return this.reglas; }
@@ -304,7 +308,7 @@ function crearEntorno(opts = {}) {
   const ctx = {
     console: { log: m => log.console.push(String(m)), warn: m => log.console.push(String(m)), error: m => log.console.push(String(m)) },
     Logger: { log: m => log.logger.push(m) },
-    SpreadsheetApp: { newFilterCriteria: () => { const b = { formula: '', whenFormulaSatisfied(f) { b.formula = f; return b; }, build() { return { formula: b.formula }; } }; return b; },
+    SpreadsheetApp: { newFilterCriteria: () => { const b = { formula: '', whenFormulaSatisfied(f) { b.formula = f; return b; }, build() { const f = b.formula; return { formula: f, getCriteriaValues: () => [f] }; } }; return b; },
       getActiveSpreadsheet: () => ss, openById: () => ss, flush() { io.escrito = false; }, newDataValidation: validacion, newConditionalFormatRule: reglaCF,
       newRichTextValue: () => { const v = { texto: '', url: null, enlaces: [], setText(t) { v.texto = t; return v; },
         setLinkUrl(a, b, c) { if (c === undefined) v.url = a; else v.enlaces.push({ texto: v.texto.slice(a, b), url: c }); return v; }, build() { return v; } }; return v; },
