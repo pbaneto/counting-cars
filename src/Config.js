@@ -13,7 +13,7 @@ const TZ = 'Europe/Madrid';
  *  - MENOR: sólo diseño (formato, colores, fórmulas, paneles): la hoja lo reaplica sola.
  *  - PARCHE: arreglo de código que no toca la hoja.
  */
-const VERSION = '14.1.0';
+const VERSION = '14.2.0';
 
 const HOJA = {
   ALB: 'Albaranes', TRAB: 'Trabajos', PIEZAS: 'Piezas', ABONOS: 'Abonos', CUADRE: 'Cuadre RM', COCHES: 'Coches', RESUMEN: 'Resumen',
@@ -79,6 +79,7 @@ const ESQUEMA = {
     filasFormato: 0,
   },
   'Líneas documento': {
+    filaCabecera: 3,  // filas 1-2: totales del documento que se está editando (ver panelTotalesDocumento_)
     cabeceras: ['Nº documento', 'Tipo', 'Concepto', 'Referencia', 'Cantidad', 'Precio', 'Dto', 'Importe', 'IVA', 'ID pieza'],
     entradas: ['Nº documento', 'Tipo', 'Concepto', 'Referencia', 'Cantidad', 'Precio', 'Dto', 'ID pieza'],
     filasFormato: 3000,

@@ -65,12 +65,13 @@ function colLetra_(n) {
   return s;
 }
 
-/** {cabecera: letra} según la fila 1 REAL de la pestaña (si alguien inserta una columna, las fórmulas se ajustan). */
+/** {cabecera: letra} según la fila de cabecera REAL de la pestaña (si alguien inserta una columna, las fórmulas se ajustan). */
 function letras_(nombre) {
   if (_letras[nombre]) return _letras[nombre];
   const esq = ESQUEMA[nombre], o = {};
   const sh = ss_().getSheetByName(nombre);
-  const cab = sh && sh.getLastColumn() > 0 ? sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0] : [];
+  const fc = _filaCab[nombre] || esq.filaCabecera || 1;
+  const cab = sh && sh.getLastColumn() > 0 ? sh.getRange(fc, 1, 1, sh.getLastColumn()).getValues()[0] : [];
   cab.forEach((h, i) => { if (h !== '') o[String(h).trim()] = colLetra_(i + 1); });
   esq.cabeceras.forEach((h, i) => { if (!o[h]) o[h] = colLetra_(i + 1); });
   return (_letras[nombre] = o);
@@ -137,6 +138,7 @@ function filaCabecera_(nombre, todo) {
   if (h < fc) {
     sh.insertRowsBefore(h, fc - h);
     if (nombre === HOJA.TRAB) panelResumenTrabajos_(sh, esq.filasFormato, letras_(nombre), fc);
+    if (nombre === HOJA.LDOC) panelTotalesDocumento_(sh, letras_(nombre), fc);
   } else {
     const vacias = [];
     for (let r = h - 1; r >= 1 && vacias.length < h - fc; r--) if (vacia(todo[r - 1])) vacias.push(r);

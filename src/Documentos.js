@@ -295,17 +295,17 @@ function protegerDocumento_(num) {
  * El filtro se rehace para que cubra toda la tabla, por si alguien puso uno más pequeño.
  */
 function mostrarLineas_(num) {
-  const tab = leerTabla_(HOJA.LDOC), sh = tab.sh, ancho = anchoTabla_(tab), col = tab.map['Nº documento'];
+  const tab = leerTabla_(HOJA.LDOC), sh = tab.sh, ancho = anchoTabla_(tab), col = tab.map['Nº documento'], fc = tab.fc;
   const filas = Math.max(sh.getMaxRows(), tab.libre + 100);
   if (filas > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), filas - sh.getMaxRows());
   let f = sh.getFilter();
   if (f) {
     const r = f.getRange();
-    if (r.getRow() !== 1 || r.getColumn() !== 1 || r.getNumColumns() < ancho || r.getLastRow() < filas) { f.remove(); f = null; }
+    if (r.getRow() !== fc || r.getColumn() !== 1 || r.getNumColumns() < ancho || r.getLastRow() < filas) { f.remove(); f = null; }
   }
-  if (!f) f = sh.getRange(1, 1, filas, ancho).createFilter();
-  const c = colLetra_(col), lit = String(num).replace(/"/g, '""');
-  const criterio = SpreadsheetApp.newFilterCriteria().whenFormulaSatisfied(loc_(`=OR(TRIM($${c}2)="${lit}",$${c}2="")`)).build();
+  if (!f) f = sh.getRange(fc, 1, filas - fc + 1, ancho).createFilter();
+  const c = colLetra_(col), lit = String(num).replace(/"/g, '""'), r1 = fc + 1;
+  const criterio = SpreadsheetApp.newFilterCriteria().whenFormulaSatisfied(loc_(`=OR(TRIM($${c}${r1})="${lit}",$${c}${r1}="")`)).build();
   // Si en esta ejecución ya se ha escrito en la pestaña (nuevo presupuesto), el criterio se pone al final (restaurarFiltros_);
   // si no, directamente: quitar y volver a poner el filtro obliga a Sheets a recalcularlo dos veces.
   if (_filtros && _filtros[HOJA.LDOC]) _filtros[HOJA.LDOC].criterios = [[col, criterio]];
@@ -330,7 +330,7 @@ function ocultarLineas_(siempre) {
 function documentoFiltrado_(tab) {
   const f = tab.sh.getFilter(), k = f && f.getColumnFilterCriteria(tab.map['Nº documento']);
   const formula = k && k.getCriteriaValues ? String(k.getCriteriaValues()[0] || '') : '';
-  const m = /^=OR\(TRIM\(\$[A-Z]+2\)="((?:[^"]|"")*)"/.exec(formula);
+  const m = /^=OR\(TRIM\(\$[A-Z]+\d+\)="((?:[^"]|"")*)"/.exec(formula);
   return m ? m[1].replace(/""/g, '"') : '';
 }
 

@@ -507,17 +507,35 @@ function formatoFacturasTaller_() {
 }
 
 function formatoLineasDoc_() {
-  const sh = hoja_(HOJA.LDOC), n = ESQUEMA['Líneas documento'].filasFormato;
-  colFmt_(sh, 'Nº documento', n, { fmt: FMT.texto, ancho: 110 });
-  colFmt_(sh, 'Tipo', n, { ancho: 110, validacion: SpreadsheetApp.newDataValidation().requireValueInList(TIPOS_LINEA, true).setAllowInvalid(true).build() });
-  colFmt_(sh, 'Concepto', n, { ancho: 320 });
-  colFmt_(sh, 'Referencia', n, { ancho: 140 });
-  colFmt_(sh, 'Cantidad', n, { ancho: 70 });
-  colFmt_(sh, 'Precio', n, { fmt: FMT.euro, ancho: 90 });
-  colFmt_(sh, 'Dto', n, { fmt: FMT.pct, ancho: 60 });
-  colFmt_(sh, 'Importe', n, { fmt: FMT.euro, gris: true, ancho: 100 });
-  colFmt_(sh, 'IVA', n, { fmt: FMT.euro, gris: true, ancho: 90 });
-  colFmt_(sh, 'ID pieza', n, { ancho: 70 });
+  const sh = hoja_(HOJA.LDOC), n = ESQUEMA['Líneas documento'].filasFormato, fc = filaCab_(HOJA.LDOC);
+  const cf = (h, o) => colFmt_(sh, h, n, o, fc);
+  cf('Nº documento', { fmt: FMT.texto, ancho: 110 });
+  cf('Tipo', { ancho: 110, validacion: SpreadsheetApp.newDataValidation().requireValueInList(TIPOS_LINEA, true).setAllowInvalid(true).build() });
+  cf('Concepto', { ancho: 320 });
+  cf('Referencia', { ancho: 140 });
+  cf('Cantidad', { ancho: 70 });
+  cf('Precio', { fmt: FMT.euro, ancho: 90 });
+  cf('Dto', { fmt: FMT.pct, ancho: 60 });
+  cf('Importe', { fmt: FMT.euro, gris: true, ancho: 100 });
+  cf('IVA', { fmt: FMT.euro, gris: true, ancho: 90 });
+  cf('ID pieza', { ancho: 70 });
+  panelTotalesDocumento_(sh, letras_(HOJA.LDOC), fc);
+}
+
+/**
+ * Encima de la cabecera de «Líneas documento»: base, IVA y total. SUBTOTAL suma sólo las filas visibles, y la pestaña
+ * se abre filtrada por un documento (mostrarLineas_), así que son los totales de ese documento.
+ * Va en las columnas A-C: Presupuestos y Facturas suman Importe e IVA de la columna entera filtrando por el Nº de la
+ * columna A, y un número aquí nunca coincide con un Nº de documento.
+ */
+function panelTotalesDocumento_(sh, l, fc) {
+  const suma = h => `=SUBTOTAL(109,$${l[h]}$${fc + 1}:$${l[h]})`;
+  const cols = [['Total sin IVA', suma('Importe')], ['IVA', suma('IVA')], ['Total con IVA', '=A2+B2']];
+  sh.getRange(1, 1, fc - 1, sh.getMaxColumns()).breakApart().clearContent().clearFormat().clearDataValidations();
+  sh.getRange(1, 1, 1, cols.length).setValues([cols.map(c => c[0])])
+    .setBackground(colorCab_(sh.getName())).setFontColor('#ffffff').setFontWeight('bold').setHorizontalAlignment('center');
+  sh.getRange(2, 1, 1, cols.length).setValues([cols.map(c => loc_(c[1]))]).setNumberFormat(FMT.euro)
+    .setHorizontalAlignment('center').setFontWeight('bold').setFontSize(11);
 }
 
 function fijarColumnas_(sh, n) { if (sh.getFrozenColumns() < n) sh.setFrozenColumns(n); }

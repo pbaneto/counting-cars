@@ -21,11 +21,11 @@ const MIGRACIONES = {
   // «Presupuestos y facturas» se separa en Presupuestos y Facturas; Líneas documento gana la columna IVA; los estados
   // de presupuesto quedan en Borrador, Emitido y Facturado; fuera de Config la validez y el pie de los PDF.
   '14.0.0': () => {
-    const ss = ss_(), ld = hoja_(HOJA.LDOC);
-    const cabL = ld.getRange(1, 1, 1, Math.max(ld.getLastColumn(), 1)).getValues()[0].map(x => String(x).trim());
+    const ss = ss_(), ld = hoja_(HOJA.LDOC), fcL = filaCabecera_(HOJA.LDOC, ld.getDataRange().getValues()).fila;
+    const cabL = ld.getRange(fcL, 1, 1, Math.max(ld.getLastColumn(), 1)).getValues()[0].map(x => String(x).trim());
     if (cabL.indexOf('IVA') < 0 && cabL.indexOf('Importe') >= 0) {
       ld.insertColumnBefore(cabL.indexOf('Importe') + 2);
-      ld.getRange(1, cabL.indexOf('Importe') + 2).setValue('IVA');
+      ld.getRange(fcL, cabL.indexOf('Importe') + 2).setValue('IVA');
       delete _letras[HOJA.LDOC];
     }
 
