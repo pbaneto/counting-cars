@@ -25,7 +25,7 @@ function fechaEs_(iso) { return iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${
  *     cliente:{nombre,fiscal,nif,direccion,telefono,email}, matricula, coche, lineas:[{concepto, referencia, cantidad, precio, dto}],
  *     totales:{base,iva,total}, ivaPct}
  * Blanco y negro: cliente a la izquierda y taller a la derecha, las líneas con su IVA y, al pie, sólo dónde pagar.
- * El presupuesto no lleva título; la factura sí («FACTURA»), porque tiene que decirlo.
+ * El presupuesto no lleva título; la factura sí («FACTURA», encima de la raya), porque tiene que decirlo.
  */
 function htmlDocumento(d) {
   const t = d.taller || {}, c = d.cliente || {}, esFact = d.tipo === 'Factura';
@@ -33,23 +33,23 @@ function htmlDocumento(d) {
   const filas = d.lineas.map(l => {
     const imp = importeLinea(l), iva = ivaLinea(l, d.ivaPct);
     return `<tr>
-      <td>${escHtml_(l.concepto)}${l.referencia ? ` <span class="ref">${escHtml_(l.referencia)}</span>` : ''}</td>
+      <td>${escHtml_(l.concepto)}</td>
       <td class="n">${numEs_(l.cantidad)}</td><td class="n">${euros_(l.precio)}</td>${hayDto ? `<td class="n">${fraccionDto(l.dto) ? numEs_(fraccionDto(l.dto) * 100) + ' %' : ''}</td>` : ''}
       <td class="n">${euros_(imp)}</td><td class="n">${euros_(iva)}</td><td class="n b">${euros_(imp + iva)}</td></tr>`;
   }).join('');
   const linea = xs => xs.filter(Boolean).map(escHtml_).join(' · ');
   const datos = xs => xs.filter(Boolean).join('<br>');
-  const refs = [`Nº <b>${escHtml_(d.num)}</b>`, `Fecha <b>${fechaEs_(d.fecha)}</b>`];
-  if (esFact && d.presupuesto) refs.push(`Presupuesto <b>${escHtml_(d.presupuesto)}</b>`);
+  const refs = [`Nº ${esFact ? 'factura' : 'presupuesto'}: <b>${escHtml_(d.num)}</b>`, `Fecha: <b>${fechaEs_(d.fecha)}</b>`];
+  if (esFact && d.presupuesto) refs.push(`Nº presupuesto: <b>${escHtml_(d.presupuesto)}</b>`);
   const vehiculo = linea([d.coche, d.matricula]);
-  if (vehiculo) refs.push(`Vehículo <b>${vehiculo}</b>`);
+  if (vehiculo) refs.push(`Vehículo: <b>${vehiculo}</b>`);
   const iva = `IVA ${numEs_(d.ivaPct * 100)} %`;
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
   body { font-family: Arial, Helvetica, sans-serif; font-size: 9.5pt; color: #111; margin: 0; }
   .hoja { padding: 30px 36px 20px 36px; }
   table { border-collapse: collapse; width: 100%; }
   td { vertical-align: top; }
-  .titulo { font-size: 16pt; font-weight: bold; letter-spacing: 2px; margin-bottom: 4px; }
+  .titulo { font-size: 16pt; letter-spacing: 2px; margin: 16px 0 6px 0; }
   .nombre { font-size: 11pt; font-weight: bold; }
   .peq { font-size: 8.5pt; color: #444; }
   .b { font-weight: bold; }
@@ -57,7 +57,6 @@ function htmlDocumento(d) {
   .lineas th { text-align: left; font-size: 8pt; color: #555; font-weight: normal; border-bottom: 1.5px solid #111; padding: 4px 3px; }
   .lineas td { border-bottom: 1px solid #ddd; padding: 5px 3px; font-size: 8.5pt; }
   .n, .lineas th.n { text-align: right; white-space: nowrap; }
-  .ref { color: #888; font-size: 7.5pt; }
   .tot td { padding: 2px 3px; }
   .total td { font-size: 13pt; font-weight: bold; border-top: 1.5px solid #111; padding-top: 6px; }
   .pago { border-top: 1px solid #ccc; padding-top: 6px; margin-top: 20px; }
@@ -68,12 +67,12 @@ function htmlDocumento(d) {
   <td class="n"><div class="nombre">${escHtml_(t.nombre || 'Nombre del taller (Config ▸ TALLER_NOMBRE)')}</div>
     <span class="peq">${datos([t.nif ? 'NIF ' + escHtml_(t.nif) : '', escHtml_(t.direccion || ''), linea([t.telefono, t.email])])}</span></td>
 </tr></table>
-<div class="refs">${esFact ? '<div class="titulo">FACTURA</div>' : ''}${refs.join(' &nbsp;·&nbsp; ')}</div>
+${esFact ? '<div class="titulo">FACTURA</div>' : ''}<div class="refs"${esFact ? ' style="margin-top:0"' : ''}>${refs.join(' &nbsp;·&nbsp; ')}</div>
 <table class="lineas">
   <tr><th>Concepto</th><th class="n">Cant.</th><th class="n">Precio</th>${hayDto ? '<th class="n">Dto.</th>' : ''}<th class="n">Importe</th><th class="n">${iva}</th><th class="n">Total</th></tr>
   ${filas}
 </table>
-<table class="tot" style="margin-top:10px"><tr><td style="width:60%"></td><td>
+<table class="tot" style="margin-top:28px"><tr><td style="width:60%"></td><td>
   <table>
     <tr><td>Base imponible</td><td class="n">${euros_(d.totales.base)}</td></tr>
     <tr><td>${iva}</td><td class="n">${euros_(d.totales.iva)}</td></tr>

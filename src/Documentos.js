@@ -71,8 +71,6 @@ function emitirFactura() {
     _ss = SpreadsheetApp.getActiveSpreadsheet();
     const num = documentoSeleccionado_();
     if (!num) return;
-    const ui = SpreadsheetApp.getUi();
-    if (ui.alert('Emitir factura', `Se va a emitir la factura de ${num} con el siguiente número de la serie. Una factura emitida ya no se puede cambiar (sólo rectificar). ¿Seguir?`, ui.ButtonSet.OK_CANCEL) !== ui.Button.OK) return;
     const r = conBloqueo_(30, () => emitirFactura_(num));
     irADocumento_(r.num);
     ocultarLineas_();

@@ -32,11 +32,13 @@ test('cálculos: numeración sin huecos, importes, líneas del presupuesto y pla
   const datos = { num: 'F-2026-0001', fecha: '2026-11-04', presupuesto: 'P-2026-0003', taller: { nombre: 'Taller <X>', nif: 'B1', iban: 'ES00' },
     cliente: { fiscal: 'Ana & Co', nif: '123' }, lineas: [{ concepto: 'Pieza', cantidad: 1, precio: 1234.5 }], totales: { base: 1234.5, iva: 259.25, total: 1493.75 }, ivaPct: 0.21 };
   const html = L.htmlDocumento(Object.assign({ tipo: 'Factura' }, datos));
-  for (const re of [/Taller &lt;X&gt;/, /Ana &amp; Co/, /04\/11\/2026/, /1\.493,75 €/, />FACTURA</, /TOTAL A PAGAR/, /Presupuesto <b>P-2026-0003<\/b>/,
+  for (const re of [/Taller &lt;X&gt;/, /Ana &amp; Co/, /04\/11\/2026/, /1\.493,75 €/, />FACTURA</, /TOTAL A PAGAR/, /Nº factura: <b>F-2026-0001<\/b>/, /Nº presupuesto: <b>P-2026-0003<\/b>/, /<div class="titulo">FACTURA<\/div><div class="refs"/,
     /Pago por transferencia a <b class="iban">ES00<\/b>/, /<th class="n">IVA 21 %<\/th>/, /<td class="n">259,25 €<\/td><td class="n b">1\.493,75 €<\/td>/]) assert.match(html, re);
   // Presupuesto: sin título ni validez; cliente a la izquierda y taller a la derecha; al pie sólo el pago
   const pres = L.htmlDocumento(Object.assign({ tipo: 'Presupuesto' }, datos, { num: 'P-2026-0003', presupuesto: '' }));
-  assert.doesNotMatch(pres, /PRESUPUESTO|FACTURA|válido|disponibilidad/i);
+  assert.doesNotMatch(pres, /PRESUPUESTO|FACTURA|válido|disponibilidad/);
+  assert.match(pres, /Nº presupuesto: <b>P-2026-0003<\/b>/);
+  assert.doesNotMatch(L.htmlDocumento(Object.assign({ tipo: 'Presupuesto' }, datos, { lineas: [{ concepto: 'Pieza', referencia: 'REF123', cantidad: 1, precio: 1 }] })), /REF123/, 'sin referencias');
   assert.ok(pres.indexOf('Ana &amp; Co') < pres.indexOf('Taller &lt;X&gt;'), 'el cliente va antes (a la izquierda)');
   assert.match(pres, /<\/table>\s*<div class="pago">Pago por transferencia a <b class="iban">ES00<\/b><\/div>\s*<\/div><\/body>/);
 });
