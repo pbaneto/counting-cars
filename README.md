@@ -21,7 +21,7 @@ el resto son fórmulas de la hoja. Diseñado para que sea sencillo de entender y
 | *Facturas RM, Líneas RM* | Datos leídos de las facturas quincenales (una fila por línea) y de los albaranes de abono escaneados. En cada abono, **ID pieza** = la pieza abonada (se pone sola; se corrige a mano, `NO` = de ninguna). |
 | *Config, Registro, Diagnóstico* | Ajustes, historial de incidencias y buscador de problemas. |
 
-**Ctrl+Alt+Shift+1** (Mac: ⌘+⌥+⇧+1), en cualquier pestaña de datos, salta a la primera fila libre (a la Matrícula si la tiene).
+**Ctrl+Alt+Shift+1** (Mac: ⌘+⌥+⇧+1), en cualquier pestaña de datos, salta a la primera fila libre (a la Matrícula si la tiene). **Ctrl+Alt+Shift+2** = Nuevo presupuesto (con la fila del trabajo seleccionada), **Ctrl+Alt+Shift+3** = Editar líneas del presupuesto seleccionado, **Ctrl+Alt+Shift+4** = Generar PDF (en Presupuestos, Facturas o Líneas documento).
 
 Presupuestos y facturas (menú **Counting Cars**):
 

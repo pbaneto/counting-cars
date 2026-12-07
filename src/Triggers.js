@@ -5,9 +5,9 @@ function alAbrir() {
     .addItem('Procesar albaranes', 'procesarAlbaranes')
     .addItem('Procesar facturas RM', 'procesarFacturasRM')
     .addSeparator()
-    .addItem('Nuevo presupuesto', 'nuevoPresupuesto')
-    .addItem('Editar líneas del presupuesto', 'verLineasDocumento')
-    .addItem('Generar PDF', 'generarPdf')
+    .addItem('Nuevo presupuesto   (Ctrl+Alt+Shift+2)', 'nuevoPresupuesto')
+    .addItem('Editar líneas del presupuesto   (Ctrl+Alt+Shift+3)', 'verLineasDocumento')
+    .addItem('Generar PDF   (Ctrl+Alt+Shift+4)', 'generarPdf')
     .addItem('Emitir factura', 'emitirFactura')
     .addToUi();
   // Si se ha subido una versión nueva del código, la hoja se pone al día al abrirla (si nadie más está trabajando).

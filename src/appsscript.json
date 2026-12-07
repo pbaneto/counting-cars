@@ -9,6 +9,21 @@
         "menuName": "Ir a la primera fila libre",
         "functionName": "irAFilaLibre",
         "defaultShortcut": "Ctrl+Alt+Shift+1"
+      },
+      {
+        "menuName": "Nuevo presupuesto",
+        "functionName": "nuevoPresupuesto",
+        "defaultShortcut": "Ctrl+Alt+Shift+2"
+      },
+      {
+        "menuName": "Editar líneas del presupuesto",
+        "functionName": "verLineasDocumento",
+        "defaultShortcut": "Ctrl+Alt+Shift+3"
+      },
+      {
+        "menuName": "Generar PDF",
+        "functionName": "generarPdf",
+        "defaultShortcut": "Ctrl+Alt+Shift+4"
       }
     ]
   }
