@@ -13,7 +13,7 @@ const TZ = 'Europe/Madrid';
  *  - MENOR: sólo diseño (formato, colores, fórmulas, paneles): la hoja lo reaplica sola.
  *  - PARCHE: arreglo de código que no toca la hoja.
  */
-const VERSION = '14.2.5';
+const VERSION = '15.0.0';
 
 const HOJA = {
   ALB: 'Albaranes', TRAB: 'Trabajos', PIEZAS: 'Piezas', ABONOS: 'Abonos', CUADRE: 'Cuadre RM', COCHES: 'Coches', RESUMEN: 'Resumen',
@@ -71,10 +71,11 @@ const ESQUEMA = {
   },
   'Facturas': {
     // Nº correlativo al emitirla (F-2026-0001); totales y datos del cliente copiados como valores y PDF en Drive.
+    // Estado: vacío, o "Anulada" (la fila y su nº se quedan: la numeración no puede tener huecos).
     cabeceras: ['Nº', 'Fecha', 'Cliente', 'Matrícula', 'Nº trabajo', 'Base imponible', 'IVA', 'Total', 'Ver PDF', 'Presupuesto',
-      'Avisos', 'Nombre fiscal', 'NIF', 'Dirección', 'Enlace PDF'],
-    visibles: 11,
-    entradas: ['Nº', 'Fecha', 'Cliente', 'Matrícula', 'Nº trabajo', 'Base imponible', 'IVA', 'Total', 'Ver PDF', 'Presupuesto', 'Avisos',
+      'Estado', 'Avisos', 'Nombre fiscal', 'NIF', 'Dirección', 'Enlace PDF'],
+    visibles: 12,
+    entradas: ['Nº', 'Fecha', 'Cliente', 'Matrícula', 'Nº trabajo', 'Base imponible', 'IVA', 'Total', 'Ver PDF', 'Presupuesto', 'Estado', 'Avisos',
       'Nombre fiscal', 'NIF', 'Dirección', 'Enlace PDF'],
     filasFormato: 0,
   },

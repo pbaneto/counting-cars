@@ -18,45 +18,14 @@ const PROP_DISENO_PENDIENTE_ = 'DISENO_PENDIENTE';
  * versión guardada en la hoja impide que vuelva a hacer falta.
  */
 const MIGRACIONES = {
-  // «Presupuestos y facturas» se separa en Presupuestos y Facturas; Líneas documento gana la columna IVA; los estados
-  // de presupuesto quedan en Borrador, Emitido y Facturado; fuera de Config la validez y el pie de los PDF.
-  '14.0.0': () => {
-    const ss = ss_(), ld = hoja_(HOJA.LDOC), fcL = filaCabecera_(HOJA.LDOC, ld.getDataRange().getValues()).fila;
-    const cabL = ld.getRange(fcL, 1, 1, Math.max(ld.getLastColumn(), 1)).getValues()[0].map(x => String(x).trim());
-    if (cabL.indexOf('IVA') < 0 && cabL.indexOf('Importe') >= 0) {
-      ld.insertColumnBefore(cabL.indexOf('Importe') + 2);
-      ld.getRange(fcL, cabL.indexOf('Importe') + 2).setValue('IVA');
-      delete _letras[HOJA.LDOC];
-    }
-
-    const vieja = ss.getSheetByName('Presupuestos y facturas');
-    if (vieja) {
-      crearHojasQueFalten_();
-      [HOJA.PRES, HOJA.FACTS].forEach(n => { escribirCabeceras_(hoja_(n), ESQUEMA[n].cabeceras); delete _letras[n]; });
-      const todo = vieja.getDataRange().getValues(), cab = todo[0].map(x => String(x).trim());
-      const pres = leerTabla_(HOJA.PRES), facts = leerTabla_(HOJA.FACTS);
-      const ya = new Set(pres.filas.concat(facts.filas).map(f => String(f.v['Nº']).trim()));  // por si se cortó a medias
-      const docs = todo.slice(1).map(r => { const v = {}; cab.forEach((h, i) => { if (h) v[h] = r[i]; }); return v; })
-        .filter(v => String(v['Nº'] || '').trim() && !ya.has(String(v['Nº']).trim()));
-      const verPdf = v => { const url = String(v['Enlace PDF'] || '').trim(); return url ? loc_(`=HYPERLINK("${url}","Ver PDF")`) : ''; };
-      const copia = (v, hs) => { const o = {}; hs.forEach(h => { o[h] = v[h] == null ? '' : v[h]; }); return o; };
-      const estado = { 'Enviado': 'Emitido', 'Aceptado': 'Emitido', 'Rechazado': 'Emitido' };
-      agregarFilas_(pres, docs.filter(v => v['Tipo'] !== TIPO_DOC.FACT).map((v, k) => Object.assign(
-        copia(v, ['Nº', 'Fecha', 'Cliente', 'Matrícula', 'Nº trabajo', 'Factura', 'Avisos', 'Enlace PDF']),
-        { 'Estado': estado[v['Estado']] || v['Estado'] || 'Borrador', 'Ver PDF': verPdf(v) }, formulasTotales_(pres.libre + k))));
-      const fs = docs.filter(v => v['Tipo'] === TIPO_DOC.FACT);
-      const filasF = agregarFilas_(facts, fs.map(v => Object.assign(
-        copia(v, ['Nº', 'Fecha', 'Cliente', 'Matrícula', 'Nº trabajo', 'Base imponible', 'IVA', 'Total', 'Presupuesto', 'Avisos', 'Nombre fiscal', 'NIF', 'Dirección', 'Enlace PDF']),
-        { 'Ver PDF': verPdf(v) })));
-      // Las protecciones de las facturas se van con la pestaña vieja; las de sus líneas siguen en Líneas documento.
-      filasF.forEach((r, k) => facts.sh.getRange(r, 1, 1, anchoTabla_(facts)).protect().setDescription(`Factura emitida ${fs[k]['Nº']}`).setWarningOnly(true));
-      ss.deleteSheet(vieja);
-      log_('INFO', 'migración 14.0.0', '', `«Presupuestos y facturas» separada: ${docs.length - filasF.length} presupuestos y ${filasF.length} facturas`);
-    }
-
-    const cfg = leerTabla_(HOJA.CONFIG);
-    borrarFilas_(cfg.sh, cfg.filas.filter(f => ['DIAS_VALIDEZ_PRESUPUESTO', 'PIE_DOCUMENTOS'].indexOf(String(f.v['Clave']).trim()) >= 0).map(f => f.fila));
-    _cfg = null;
+  // Facturas gana la columna Estado (para marcar las anuladas) delante de Avisos.
+  '15.0.0': () => {
+    const sh = hoja_(HOJA.FACTS);
+    const cab = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), 1)).getValues()[0].map(x => String(x).trim());
+    if (cab.indexOf('Estado') >= 0 || cab.indexOf('Avisos') < 0) return;
+    sh.insertColumnBefore(cab.indexOf('Avisos') + 1);
+    sh.getRange(1, cab.indexOf('Avisos') + 1).setValue('Estado');
+    delete _letras[HOJA.FACTS];
   },
 };
 

@@ -501,9 +501,13 @@ function formatoFacturasTaller_() {
   colFmt_(sh, 'Total', n, { fmt: FMT.euro, ancho: 100 });
   colFmt_(sh, 'Ver PDF', n, { ancho: 75 });
   colFmt_(sh, 'Presupuesto', n, { fmt: FMT.texto, ancho: 110 });
+  colFmt_(sh, 'Estado', n, { ancho: 90 });
   colFmt_(sh, 'Avisos', n, { ancho: 300 });
   ocultarColumnas_(sh);
-  ponerReglas_(sh, [regla_(sh, `${l['Avisos']}2:${l['Avisos']}${n + 1}`, `=LEFT($${l['Avisos']}2,1)="⚠"`, COLORES.aviso)]);
+  ponerReglas_(sh, [
+    regla_(sh, `${l['Avisos']}2:${l['Avisos']}${n + 1}`, `=LEFT($${l['Avisos']}2,1)="⚠"`, COLORES.aviso),
+    regla_(sh, `${l['Estado']}2:${l['Estado']}${n + 1}`, `=$${l['Estado']}2="${ANULADA}"`, COLORES.error),
+  ]);
 }
 
 function formatoLineasDoc_() {

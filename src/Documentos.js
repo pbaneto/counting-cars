@@ -10,13 +10,17 @@
  *    copia las líneas, guarda totales y datos del cliente como VALORES, PDF en Drive/Taller/Facturas/<año>, pone el
  *    total en la columna Factura del trabajo (si está vacía) y protege sus filas (aviso al editarlas).
  *    Una factura emitida no se vuelve a generar ni a numerar: para corregirla, factura rectificativa.
- * Nada de esto toca Albaranes, Piezas ni Abonos; de Trabajos sólo la columna Factura, y sólo al emitir.
+ *  - Anular factura (emitida por error, sin entregar al cliente): la fila se queda con Estado "Anulada" y su nº no se
+ *    reutiliza; el PDF va a la papelera (n8n lo quita entonces de Box, si sigue en PENDIENTES) y el presupuesto vuelve
+ *    a estar sin facturar.
+ * Nada de esto toca Albaranes, Piezas ni Abonos; de Trabajos sólo la columna Factura, al emitir y al anular.
  */
 
 const TIPO_DOC = { PRES: 'Presupuesto', FACT: 'Factura' };
 // Estado de un presupuesto: Borrador → Emitido (al generar el PDF) → Facturado.
 const ESTADOS_DOC = ['Borrador', 'Emitido', 'Facturado'];
 const TIPOS_LINEA = ['Pieza', 'Mano de obra', 'Otro'];
+const ANULADA = 'Anulada';
 
 // ---------------------------------------------------------------- Menú
 
@@ -260,6 +264,48 @@ function emitirFactura_(numPres) {
   const r = generarPdfDocumento_(num);
   protegerDocumento_(num);
   return { num, total: tot.total, ruta: r.ruta, url: r.url, aviso: ponerFacturaEnTrabajo_(v['Nº trabajo'], num, tot.total) };
+}
+
+/** Menú: anula la factura seleccionada. */
+function anularFactura() {
+  ejecutar_('anularFactura', () => {
+    _ss = SpreadsheetApp.getActiveSpreadsheet();
+    const num = documentoSeleccionado_();
+    if (!num) return;
+    const ui = SpreadsheetApp.getUi();
+    if (ui.alert('Anular factura', `¿Anular la factura ${num}? Su PDF irá a la papelera y se quitará de Box.`, ui.ButtonSet.OK_CANCEL) !== ui.Button.OK) return;
+    const r = conBloqueo_(30, () => anularFactura_(num));
+    irADocumento_(num);
+    toast_(`Factura ${num} anulada.${r.presupuesto ? ` El presupuesto ${r.presupuesto} se puede volver a facturar.` : ''}${r.aviso ? ' ' + r.aviso : ''}`, '🚫 Factura anulada', 10);
+  });
+}
+
+function anularFactura_(num) {
+  const d = leerDocumento_(num), v = d.v;
+  if (!d.esFact) throw new Error(`${num} no es una factura: selecciona su fila en «${HOJA.FACTS}».`);
+  if (v['Estado'] === ANULADA) throw new Error(`La factura ${num} ya está anulada.`);
+  const id = idDeEnlace_(v['Enlace PDF']);
+  if (id) { try { DriveApp.getFileById(id).setTrashed(true); } catch (e) { log_('AVISO', 'anularFactura', num, `No se ha podido mandar el PDF a la papelera: ${e.message}`); } }
+  actualizarFila_(d.docs, d.fila, { 'Estado': ANULADA, 'Ver PDF': '' });
+  let presupuesto = '';
+  const pres = leerTabla_(HOJA.PRES), p = pres.filas.find(x => String(x.v['Nº']).trim() === String(v['Presupuesto']).trim() && String(x.v['Factura']).trim() === num);
+  if (p) { actualizarFila_(pres, p.fila, { 'Estado': 'Emitido', 'Factura': '' }); presupuesto = p.v['Nº']; }
+  const aviso = quitarFacturaDeTrabajo_(v['Nº trabajo'], num, parseNumber(v['Total']));
+  log_('INFO', 'anularFactura', num, `Factura anulada${presupuesto ? `; ${presupuesto} vuelve a estar sin facturar` : ''}`);
+  return { presupuesto, aviso };
+}
+
+/** Vacía la columna Factura del trabajo si tiene el total de la factura anulada. Devuelve un aviso si no la ha tocado. */
+function quitarFacturaDeTrabajo_(trabajo, num, total) {
+  if (!String(trabajo || '').trim()) return '';
+  const t = leerTabla_(HOJA.TRAB), f = t.filas.find(x => mismoTrabajo_(x.v['Nº trabajo'], trabajo));
+  if (!f || f.v['Factura'] === '' || f.v['Factura'] == null) return '';
+  if (Math.abs(parseNumber(f.v['Factura']) - total) >= 0.005) {
+    log_('AVISO', 'anularFactura', num, `El trabajo ${trabajo} tiene Factura = ${f.v['Factura']}, distinto del total ${total}: no se cambia`);
+    return `El trabajo ${trabajo} tiene otro importe en Factura (${f.v['Factura']}): no se ha cambiado.`;
+  }
+  actualizarFila_(t, f.fila, { 'Factura': '' });
+  return '';
 }
 
 /** Total de la factura en la columna Factura del trabajo, sólo si está vacía. Devuelve un aviso si no la ha puesto. */

@@ -141,7 +141,7 @@ test('factura: nº correlativo, valores fijos y datos del cliente, total en Trab
   assert.equal(r.num, `F-${anio}-0001`);
   const f = doc(e, r.num);
   assert.deepEqual([f['Base imponible'], f['IVA'], f['Total'], f['Estado'], f['Presupuesto'], f['NIF'], f['Dirección'], f['Avisos']],
-    [250.45, 52.6, 303.05, undefined, p1, 'B12345678', 'C/ Mayor 1, 28001 Madrid', '']);
+    [250.45, 52.6, 303.05, '', p1, 'B12345678', 'C/ Mayor 1, 28001 Madrid', '']);
   assert.deepEqual([doc(e, p1)['Estado'], doc(e, p1)['Factura']], ['Facturado', r.num]);
   const pdf = Object.values(e.archivos).find(a => a.nombre && a.nombre.startsWith(r.num));
   assert.ok(e.carpetas[pdf.carpeta].nombre === anio && /Cliente Uno S\.L\./.test(pdf.contenido), `PDF en Taller/Facturas/${anio}`);
@@ -231,33 +231,37 @@ test('Líneas documento: oculta, se abre desde Presupuestos filtrada por uno y n
   sinErrores(e);
 });
 
-test('migración 14.0.0: «Presupuestos y facturas» se separa en dos, Líneas documento gana el IVA y Config pierde la validez', () => {
-  const e = entorno(), ss = e.ss;
-  e.run(`crearPresupuesto_('0FGJ-1')`);
-  ss.deleteSheet(ss.getSheetByName('Presupuestos'));
-  ss.deleteSheet(ss.getSheetByName('Facturas'));
-  ss.getSheetByName(LD).deleteColumn(9);
-  const vieja = ss.insertSheet('Presupuestos y facturas');
-  const cab = ['Tipo', 'Nº', 'Fecha', 'Cliente', 'Matrícula', 'Nº trabajo', 'Base imponible', 'IVA', 'Total', 'Estado', 'Ver PDF',
-    'Presupuesto', 'Factura', 'Avisos', 'Nombre fiscal', 'NIF', 'Dirección', 'Enlace PDF'];
-  const fecha = e.run(`aFecha_('2026-11-20')`);
-  vieja.getRange(1, 1, 3, cab.length).setValues([cab,
-    ['Presupuesto', 'P-2026-0001', fecha, 'Cliente Uno', '2500FGJ', '0FGJ-1', '=X', '=Y', '=Z', 'Aceptado', '=HYPERLINK("u1","Ver PDF")', '', 'F-2026-0001', '', '', '', '', 'https://drive.google.com/file/d/p1/view'],
-    ['Factura', 'F-2026-0001', fecha, 'Cliente Uno', '2500FGJ', '0FGJ-1', 100, 21, 121, 'Emitida', '=HYPERLINK("u2","Ver PDF")', 'P-2026-0001', '', '', 'Uno S.L.', 'B1', 'C/ A', 'https://drive.google.com/file/d/f1/view']]);
-  e.run(`(() => { const t = leerTabla_('Config'); agregarFilas_(t, [{ 'Clave': 'DIAS_VALIDEZ_PRESUPUESTO', 'Valor': 30 }, { 'Clave': 'PIE_DOCUMENTOS', 'Valor': '' }]); })()`);
-  e.run(`reiniciarCaches_(); MIGRACIONES['14.0.0']()`);
-  e.run(`reiniciarCaches_(); MIGRACIONES['14.0.0']()`);  // idempotente
+test('anular factura: se queda con su nº y Estado Anulada, PDF a la papelera, presupuesto y trabajo sin facturar', () => {
+  const e = entorno(), anio = e.run('hoyISO_()').slice(0, 4);
   e.run('repararFormulas()');
-  assert.equal(ss.getSheetByName('Presupuestos y facturas'), null);
-  const p = filas(e, 'Presupuestos'), f = filas(e, 'Facturas');
-  assert.deepEqual(p.map(x => [x['Nº'], x['Estado'], x['Factura']]), [['P-2026-0001', 'Emitido', 'F-2026-0001']]);
-  assert.match(ss.getSheetByName('Presupuestos').cell(2, 6).f, /SUMIFS/);
-  assert.match(ss.getSheetByName('Presupuestos').cell(2, 10).f, /HYPERLINK\("https:\/\/drive.google.com\/file\/d\/p1\/view"/);
-  assert.deepEqual(f.map(x => [x['Nº'], x['Total'], x['Presupuesto'], x['NIF']]), [['F-2026-0001', 121, 'P-2026-0001', 'B1']]);
-  assert.equal(ss.getSheetByName(LD).valor(3, 9), 'IVA');
-  assert.equal(ss.getSheetByName(LD).valor(3, 10), 'ID pieza');
-  assert.match(ss.getSheetByName(LD).cell(4, 9).f, /IVA/);
-  assert.deepEqual(filas(e, 'Config').filter(c => /VALIDEZ|PIE_/.test(c['Clave'])), []);
+  const p1 = e.run(`crearPresupuesto_('0FGJ-1')`);
+  const r = e.run(`emitirFactura_('${p1}')`);
+  assert.throws(() => e.run(`anularFactura_('${p1}')`), /no es una factura/);
+  const a = e.run(`anularFactura_('${r.num}')`);
+  assert.deepEqual([a.presupuesto, a.aviso], [p1, '']);
+  assert.deepEqual([doc(e, r.num)['Estado'], doc(e, r.num)['Total']], ['Anulada', 303.05]);
+  assert.ok(Object.values(e.archivos).find(x => x.nombre && x.nombre.startsWith(r.num)).papelera, 'PDF en la papelera');
+  assert.deepEqual([doc(e, p1)['Estado'], doc(e, p1)['Factura']], ['Emitido', '']);
+  assert.equal(filas(e, 'Trabajos').find(t => t['Nº trabajo'] === '0FGJ-1')['Factura'], '');
+  assert.throws(() => e.run(`anularFactura_('${r.num}')`), /ya está anulada/);
+  // Se vuelve a facturar con el nº siguiente: el de la anulada no se reutiliza
+  assert.equal(e.run(`emitirFactura_('${p1}')`).num, `F-${anio}-0002`);
+  assert.equal(filas(e, 'Trabajos').find(t => t['Nº trabajo'] === '0FGJ-1')['Factura'], 303.05);
+  sinErrores(e);
+});
+
+test('migración 15.0.0: Facturas gana la columna Estado delante de Avisos sin mover los datos', () => {
+  const e = entorno(), ss = e.ss;
+  e.run('repararFormulas()');
+  e.run(`emitirFactura_(crearPresupuesto_('0FGJ-1'))`);
+  const sh = ss.getSheetByName('Facturas');
+  sh.deleteColumn(11);
+  assert.equal(sh.valor(1, 11), 'Avisos');
+  e.run(`reiniciarCaches_(); MIGRACIONES['15.0.0'](); MIGRACIONES['15.0.0']()`);
+  assert.deepEqual([sh.valor(1, 10), sh.valor(1, 11), sh.valor(1, 12)], ['Presupuesto', 'Estado', 'Avisos']);
+  e.run('reiniciarCaches_()');
+  const f = filas(e, 'Facturas')[0];
+  assert.deepEqual([f['Total'], f['Estado'], f['NIF']], [303.05, '', '']);
   sinErrores(e);
 });
 
