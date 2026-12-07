@@ -2,26 +2,13 @@
 
 function alAbrir() {
   SpreadsheetApp.getUi().createMenu('Counting Cars')
-    .addItem('Procesar albaranes (carpeta Entrada)', 'procesarAlbaranes')
+    .addItem('Procesar albaranes', 'procesarAlbaranes')
     .addItem('Procesar facturas RM', 'procesarFacturasRM')
-    .addItem('Actualizar Abonos', 'actualizarAbonos')
-    .addItem('Coches: ir a la primera fila libre (Ctrl+Alt+Shift+1)', 'irAFilaLibreCoches')
     .addSeparator()
-    .addSubMenu(SpreadsheetApp.getUi().createMenu('Presupuestos y facturas')
-      .addItem('Nuevo presupuesto del trabajo seleccionado', 'nuevoPresupuesto')
-      .addItem('Editar las líneas del presupuesto seleccionado', 'verLineasDocumento')
-      .addItem('Generar PDF del presupuesto seleccionado', 'generarPdf')
-      .addItem('Emitir factura del presupuesto seleccionado', 'emitirFactura')
-      .addSeparator()
-      .addItem('Ficha del cliente de la fila seleccionada', 'verFichaCliente'))
-    .addSeparator()
-    .addItem('Diagnóstico (buscar problemas)', 'diagnostico')
-    .addItem('Reparar fórmulas y formato', 'repararFormulas')
-    .addSeparator()
-    .addItem('Configurar API key de Gemini', 'configurarApiKey')
-    .addItem('Preparar hoja (primera vez)', 'setup')
-    .addSeparator()
-    .addItem(`Versión ${VERSION}`, 'verVersion')
+    .addItem('Nuevo presupuesto', 'nuevoPresupuesto')
+    .addItem('Editar líneas del presupuesto', 'verLineasDocumento')
+    .addItem('Generar PDF', 'generarPdf')
+    .addItem('Emitir factura', 'emitirFactura')
     .addToUi();
   // Si se ha subido una versión nueva del código, la hoja se pone al día al abrirla (si nadie más está trabajando).
   ejecutar_('alAbrir', () => {

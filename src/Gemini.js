@@ -2,7 +2,7 @@
 
 function claveGemini_() {
   const k = PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY');
-  if (!k) throw new Error('Falta la API key de Gemini. Usa Counting Cars ▸ Configurar API key de Gemini.');
+  if (!k) throw new Error('Falta la API key de Gemini. Ejecuta configurarApiKey desde el editor de Apps Script.');
   return k;
 }
 

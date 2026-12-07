@@ -59,7 +59,7 @@ function diagnostico() {
       try { const n = listarArchivos_(k, 0).length; if (n) add('INFO', 'Drive', '', `${n} archivo(s) esperando en ${k}`); }
       catch (e) { add('ERROR', HOJA.CONFIG, '', e.message); }
     });
-    if (!PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY')) add('ERROR', 'Configuración', '', 'Falta la API key de Gemini (menú Configurar API key)');
+    if (!PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY')) add('ERROR', 'Configuración', '', 'Falta la API key de Gemini (ejecuta configurarApiKey desde el editor de Apps Script)');
 
     escribirDiagnostico_(problemas, ss);
     log_('INFO', 'diagnostico', '', `${problemas.length} hallazgos`);

@@ -87,7 +87,7 @@ function actualizarHoja_(forzarDiseno) {
   return true;
 }
 
-/** Menú: versión del código y de la hoja. */
+/** Editor de Apps Script: versión del código y de la hoja. */
 function verVersion() {
   const hoja = PropertiesService.getScriptProperties().getProperty(PROP_VERSION_) || '1.0.0';
   avisar_(`Versión del código: ${VERSION}\nVersión de la hoja: ${hoja}`, 'Counting Cars');

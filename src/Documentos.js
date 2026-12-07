@@ -78,7 +78,7 @@ function emitirFactura() {
   });
 }
 
-/** Menú: abre la ficha del cliente de la fila seleccionada (Coches, Trabajos, Clientes o un documento). */
+/** Abre la ficha del cliente de la fila seleccionada (Coches, Trabajos, Clientes o un documento). */
 function verFichaCliente() {
   ejecutar_('verFichaCliente', () => {
     _ss = SpreadsheetApp.getActiveSpreadsheet();

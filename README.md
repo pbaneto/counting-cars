@@ -21,10 +21,10 @@ el resto son fórmulas de la hoja. Diseñado para que sea sencillo de entender y
 | *Facturas RM, Líneas RM* | Datos leídos de las facturas quincenales (una fila por línea) y de los albaranes de abono escaneados. En cada abono, **ID pieza** = la pieza abonada (se pone sola; se corrige a mano, `NO` = de ninguna). |
 | *Config, Registro, Diagnóstico* | Ajustes, historial de incidencias y buscador de problemas. |
 
-Presupuestos y facturas (menú **Counting Cars ▸ Presupuestos y facturas**):
+Presupuestos y facturas (menú **Counting Cars**):
 
 1. **Nuevo presupuesto** con una fila de Trabajos seleccionada: líneas con las piezas de sus albaranes **sin** las de Reembolso (precio = PVP de tarifa, o coste + `MARGEN_PIEZAS`) y una de mano de obra (`PRECIO_HORA`). Nº `P-2026-0001`.
-2. *Líneas documento* está oculta: se abre al crear el presupuesto o con **Editar las líneas del presupuesto seleccionado** (en Presupuestos), filtrada por ese presupuesto (sus líneas y las filas vacías, para añadir más; una línea nueva sin nº recibe el del presupuesto). Se retocan precios (sin IVA), cantidades o descuentos y **Generar PDF** lo guarda en `Drive/Taller/Presupuestos/<año>` (se puede regenerar: el PDF anterior va a la papelera). El filtro se pone al final de cada acción (después de escribir), por la regla de los filtros de abajo; la pestaña se vuelve a ocultar al abrir la hoja y al generar el PDF o emitir la factura.
+2. *Líneas documento* está oculta: se abre al crear el presupuesto o con **Editar líneas del presupuesto** (en Presupuestos), filtrada por ese presupuesto (sus líneas y las filas vacías, para añadir más; una línea nueva sin nº recibe el del presupuesto). Se retocan precios (sin IVA), cantidades o descuentos y **Generar PDF** lo guarda en `Drive/Taller/Presupuestos/<año>` (se puede regenerar: el PDF anterior va a la papelera). El filtro se pone al final de cada acción (después de escribir), por la regla de los filtros de abajo; la pestaña se vuelve a ocultar al abrir la hoja y al generar el PDF o emitir la factura.
 3. **Emitir factura** sobre el presupuesto: nº correlativo sin huecos `F-2026-0001` (con bloqueo), líneas copiadas, totales y datos del cliente guardados como valores, fila en *Facturas*, PDF en `Drive/Taller/Facturas/<año>`, total en la columna Factura del trabajo (sólo si estaba vacía) y filas protegidas (con aviso). Una factura emitida no se regenera ni se renumera: si hay un error, rectificativa.
    PDF: cliente a la izquierda y taller a la derecha, líneas con su IVA y total, y al pie sólo «Pago por transferencia a `TALLER_IBAN`». El presupuesto no lleva título; la factura, «FACTURA». El IVA total es la suma del de cada línea.
 4. Datos del taller, series y carpetas: claves `TALLER_*`, `SERIE_*`, `CARPETA_FACTURAS` / `CARPETA_PRESUPUESTOS` en Config.
@@ -45,8 +45,8 @@ Reglas clave:
 
 - **Filtros**: un filtro de pestaña con criterios oculta filas (también las vacías de debajo) y Sheets no guarda las fechas ni las fórmulas que un script escribe en filas ocultas. Por eso el script quita los criterios antes de escribir y los vuelve a poner al terminar (`sinFiltro_`). Si alguna vez desaparecen datos, mirar lo primero si hay un filtro puesto.
 - Cada aviso o error queda en **Registro** (función, archivo/fila, mensaje).
-- Menú **Counting Cars ▸ Diagnóstico** lista todos los problemas con enlace a la fila.
-- Columnas grises = fórmulas; **Avisos** explica qué falla en esa fila. **Reparar fórmulas y formato** las restaura.
+- `diagnostico` (desde el editor de Apps Script) lista todos los problemas con enlace a la fila.
+- Columnas grises = fórmulas; **Avisos** explica qué falla en esa fila. `repararFormulas` (desde el editor) las restaura.
 - El código busca columnas por el **nombre de su cabecera**, nunca por letra.
 
 ## Estructura
@@ -69,7 +69,7 @@ tools/          probar-gemini.js (probar el prompt con un PDF real), generar-pri
 2. Copia `.clasp.json.example` a `.clasp.json` y pon el `scriptId`.
 3. Copia `private.example.js` a `src/private.js` (ID de la hoja, IDs de carpetas de Drive, datos iniciales). **No se sube a git.**
 4. `clasp push -f`
-5. En el editor de Apps Script ejecuta `setup` una vez (pide permisos). Después, en la hoja: **Counting Cars ▸ Configurar API key de Gemini**.
+5. En el editor de Apps Script ejecuta `setup` una vez (pide permisos). Después, `configurarApiKey`, también desde el editor.
 6. (Opcional) Para medir el gasto con un proxy LiteLLM: en Config pon `URL_GEMINI` = `https://<servidor-litellm>/gemini` y usa como API key una clave virtual de LiteLLM con acceso al modelo.
 
 ## Pruebas

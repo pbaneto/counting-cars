@@ -2,7 +2,7 @@
  * Diseño de la hoja: pestañas, cabeceras, fórmulas, formato, validaciones, colores y triggers. Nunca borra datos.
  * Respeta lo que se haya cambiado a mano: anchos de columna (sólo se ponen al crear la hoja), filtros, filas fijas de
  * más y reglas de color propias.
- * Se aplica solo cuando cambia la versión del código (ver Version.js); el menú "Reparar fórmulas y formato" lo fuerza.
+ * Se aplica solo cuando cambia la versión del código (ver Version.js); repararFormulas (desde el editor) lo fuerza.
  */
 
 const ORDEN_HOJAS = [HOJA.ALB, HOJA.TRAB, HOJA.PIEZAS, HOJA.ABONOS, HOJA.CUADRE, HOJA.COCHES, HOJA.CLIENTES, HOJA.FICHA, HOJA.PRES, HOJA.FACTS, HOJA.LDOC,
@@ -24,11 +24,11 @@ function setup() {
     try { aplicarDiseno_(); } finally { _hojaNueva = false; }
     props.setProperty(PROP_VERSION_, VERSION);
     log_('INFO', 'setup', '', `Hoja preparada (versión ${VERSION})`);
-    avisar_('Hoja preparada.\n\nSiguientes pasos:\n1) Menú Counting Cars ▸ Configurar API key de Gemini\n2) Si hace falta cargar coches y datos del piloto, ejecuta cargarDatosIniciales() desde el editor de Apps Script (no está en el menú)\n3) Menú Counting Cars ▸ Procesar albaranes', 'Counting Cars');
+    avisar_('Hoja preparada.\n\nSiguientes pasos:\n1) Ejecuta configurarApiKey desde el editor de Apps Script\n2) Si hace falta cargar coches y datos del piloto, ejecuta cargarDatosIniciales() desde el editor de Apps Script (no está en el menú)\n3) Menú Counting Cars ▸ Procesar albaranes', 'Counting Cars');
   }));
 }
 
-/** Menú: vuelve a aplicar el diseño (p. ej. si se ha borrado una fórmula a mano). No toca los datos. */
+/** Editor de Apps Script: vuelve a aplicar el diseño (p. ej. si se ha borrado una fórmula a mano). No toca los datos. */
 function repararFormulas() {
   ejecutar_('repararFormulas', () => conBloqueo_(30, () => {
     actualizarHoja_(true);

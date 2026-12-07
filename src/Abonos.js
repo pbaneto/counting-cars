@@ -248,7 +248,7 @@ function revisarAbonosTrasCambioDeFilas_() {
   actualizarInformeAbonos_();
 }
 
-/** Menú: Actualizar Abonos. */
+/** Rehace Abonos a mano (editor de Apps Script); normalmente se actualiza solo. */
 function actualizarAbonos() {
   ejecutar_('actualizarAbonos', () => conBloqueo_(10, () => {
     actualizarHoja_(false);

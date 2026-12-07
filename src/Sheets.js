@@ -19,7 +19,7 @@ function locFila_(fila) { return fila.map(v => (typeof v === 'string' && v.charA
 
 function hoja_(nombre) {
   const sh = ss_().getSheetByName(nombre);
-  if (!sh) throw new Error(`No existe la pestaña "${nombre}". Ejecuta Counting Cars ▸ Preparar hoja (setup).`);
+  if (!sh) throw new Error(`No existe la pestaña "${nombre}". Ejecuta setup desde el editor de Apps Script.`);
   return sh;
 }
 
