@@ -263,7 +263,7 @@ class Hoja {
 }
 
 function crearEntorno(opts = {}) {
-  const log = { toasts: [], alerts: [], logger: [], fetch: [], console: [] };
+  const log = { toasts: [], alerts: [], logger: [], fetch: [], console: [], dialogos: [] };
   let idSeq = 1;
   const io = { escrito: false, lecturasTrasEscribir: [], leer(que) { if (io.escrito) io.lecturasTrasEscribir.push(que); } };
   const ss = { sheets: [], namedRanges: {}, io, getSpreadsheetLocale: () => { io.leer('getSpreadsheetLocale'); return opts.locale || 'en_US'; }, toast: (m, t) => log.toasts.push(m), getId: () => 'SS', setSpreadsheetTimeZone() {},
@@ -314,11 +314,12 @@ function crearEntorno(opts = {}) {
       getActiveSpreadsheet: () => ss, openById: () => ss, flush() { io.escrito = false; }, newDataValidation: validacion, newConditionalFormatRule: reglaCF,
       newRichTextValue: () => { const v = { texto: '', url: null, enlaces: [], setText(t) { v.texto = t; return v; },
         setLinkUrl(a, b, c) { if (c === undefined) v.url = a; else v.enlaces.push({ texto: v.texto.slice(a, b), url: c }); return v; }, build() { return v; } }; return v; },
-      ProtectionType: { RANGE: 'RANGE' }, InterpolationType: { NUMBER: 'NUMBER' }, BorderStyle: { SOLID_MEDIUM: 'SOLID_MEDIUM' }, CopyPasteType: { PASTE_FORMAT: 'F', PASTE_DATA_VALIDATION: 'V' }, Dimension: { ROWS: 'ROWS', COLUMNS: 'COLUMNS' }, getUi: () => ({ alert: (a, b) => { log.alerts.push([a, b]); return log.respuestaAlert || 'OK'; }, createMenu: chain,
+      ProtectionType: { RANGE: 'RANGE' }, InterpolationType: { NUMBER: 'NUMBER' }, BorderStyle: { SOLID_MEDIUM: 'SOLID_MEDIUM' }, CopyPasteType: { PASTE_FORMAT: 'F', PASTE_DATA_VALIDATION: 'V' }, Dimension: { ROWS: 'ROWS', COLUMNS: 'COLUMNS' }, getUi: () => ({ alert: (a, b) => { log.alerts.push([a, b]); return log.respuestaAlert || 'OK'; }, showModalDialog: (h, t) => { log.dialogos.push([t, h.contenido]); }, createMenu: chain,
         prompt: () => ({ getSelectedButton: () => (log.respuestaPrompt ? 'OK' : 'CANCEL'), getResponseText: () => log.respuestaPrompt || '' }), ButtonSet: { OK: 1, OK_CANCEL: 2 }, Button: { OK: 'OK' } }) },
     DriveApp: { getFolderById: id => { if (!carpetas[id]) throw new Error('carpeta inexistente ' + id); return carpetas[id]; },
       getFileById: id => archivos[id], getRootFolder: () => carpetas.PADRE,
       getFoldersByName: n => { const l = Object.values(carpetas).filter(x => x.nombre === n); let i = 0; return { hasNext: () => i < l.length, next: () => l[i++] }; } },
+    HtmlService: { createHtmlOutput: contenido => { const o = { contenido, setWidth: () => o, setHeight: () => o }; return o; } },
     UrlFetchApp: { fetchAll: reqs => reqs.map(r => { log.fetch.push(r); const x = opts.gemini(r); return { getResponseCode: () => x.code || 200, getContentText: () => x.body }; }) },
     Utilities: { formatDate: (d, tz, f) => { const s = new Intl.DateTimeFormat('sv-SE', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d); return f === 'yyyy-MM-dd' ? s : s; },
       base64Encode: b => (b && b.nombre) || 'AAAA', sleep() {},

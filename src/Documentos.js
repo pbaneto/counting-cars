@@ -58,8 +58,10 @@ function generarPdf() {
     const num = documentoSeleccionado_();
     if (!num) return;
     const r = conBloqueo_(30, () => generarPdfDocumento_(num));
+    irADocumento_(num);
     ocultarLineas_();
     toast_(`PDF de ${num} guardado en ${r.ruta}.`, '📄 PDF', 8);
+    verPdf_(r.url, num);
   });
 }
 
@@ -75,6 +77,7 @@ function emitirFactura() {
     irADocumento_(r.num);
     ocultarLineas_();
     toast_(`Factura ${r.num} emitida (${r.total.toFixed(2)} €). PDF en ${r.ruta}.${r.aviso ? ' ' + r.aviso : ''}`, '✅ Factura', 12);
+    verPdf_(r.url, r.num);
   });
 }
 
@@ -237,7 +240,7 @@ function emitirFactura_(numPres) {
     if (String(v['Enlace PDF'] || '').trim()) throw new Error(`${numPres} ya es una factura emitida.`);
     const r = generarPdfDocumento_(numPres);  // factura numerada a la que le faltó el PDF (p. ej. un corte a medias)
     protegerDocumento_(numPres);
-    return { num: numPres, total: r.totales.total, ruta: r.ruta, aviso: '' };
+    return { num: numPres, total: r.totales.total, ruta: r.ruta, url: r.url, aviso: '' };
   }
   if (String(v['Factura'] || '').trim()) throw new Error(`El presupuesto ${numPres} ya se facturó en ${v['Factura']}.`);
   if (!p.lineas.length) throw new Error(`${numPres} no tiene líneas.`);
@@ -258,7 +261,7 @@ function emitirFactura_(numPres) {
   SpreadsheetApp.flush();
   const r = generarPdfDocumento_(num);
   protegerDocumento_(num);
-  return { num, total: tot.total, ruta: r.ruta, aviso: ponerFacturaEnTrabajo_(v['Nº trabajo'], num, tot.total) };
+  return { num, total: tot.total, ruta: r.ruta, url: r.url, aviso: ponerFacturaEnTrabajo_(v['Nº trabajo'], num, tot.total) };
 }
 
 /** Total de la factura en la columna Factura del trabajo, sólo si está vacía. Devuelve un aviso si no la ha puesto. */
@@ -371,10 +374,27 @@ function preguntar_(titulo, texto) {
   return r.getSelectedButton() === ui.Button.OK ? String(r.getResponseText()).trim() : '';
 }
 
-/** Selecciona una factura recién emitida. */
+/** Abre la pestaña del documento (Presupuestos o Facturas) con su fila seleccionada. */
 function irADocumento_(num) {
   try {
-    const t = leerTabla_(HOJA.FACTS), f = t.filas.find(x => x.v['Nº'] === num);
-    if (f) { t.sh.activate(); t.sh.getRange(f.fila, 1).activate(); }
+    [HOJA.PRES, HOJA.FACTS].some(h => {
+      const t = leerTabla_(h), f = t.filas.find(x => String(x.v['Nº']).trim() === num);
+      if (f) { t.sh.activate(); t.sh.getRange(f.fila, 1).activate(); }
+      return !!f;
+    });
   } catch (e) { /* sin interfaz (editor o pruebas) */ }
+}
+
+/**
+ * Vista previa del PDF en una ventana dentro de la hoja. Un script no puede abrir una pestaña del navegador por su
+ * cuenta (lo bloquea como ventana emergente): para eso está el enlace, que la abre con el clic.
+ */
+function verPdf_(url, num) {
+  const id = idDeEnlace_(url);
+  if (!id) return;
+  const html = `<style>body{margin:0;font-family:Arial,sans-serif}iframe{width:100%;height:calc(100vh - 44px);border:0}
+a{display:inline-block;margin:8px 0;padding:6px 14px;background:#1a73e8;color:#fff;border-radius:4px;text-decoration:none}</style>
+<a href="${urlPdf_(id)}" target="_blank">Abrir en pestaña nueva</a>
+<iframe src="https://drive.google.com/file/d/${id}/preview"></iframe>`;
+  SpreadsheetApp.getUi().showModalDialog(HtmlService.createHtmlOutput(html).setWidth(1000).setHeight(760), `PDF de ${num}`);
 }

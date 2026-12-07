@@ -192,6 +192,16 @@ test('Líneas documento: oculta, se abre desde Presupuestos filtrada por uno y n
   assert.match(sh.cell(r, 8).f, /ROUND/);
   assert.match(sh.cell(r, 9).f, /IVA/);
   assert.deepEqual(visibles(), [p1, p1, p1]);
+  // Generar PDF desde «Líneas documento»: vuelve a Presupuestos con su fila seleccionada y enseña la vista previa
+  e.carpetas.PADRE.createFolder('Taller');
+  sh.getRange(r, 3).activate();
+  e.run('generarPdf()');
+  assert.ok(sh.isSheetHidden() && e.ss.getActiveSheet().getName() === 'Presupuestos');
+  assert.equal(doc(e, p1)['Nº'], filas(e, 'Presupuestos')[e.ss.getActiveSheet().activa[0] - 2]['Nº']);
+  const [titulo, html] = e.log.dialogos.pop();
+  assert.equal(titulo, `PDF de ${p1}`);
+  assert.match(html, /drive\.google\.com\/file\/d\/[\w-]+\/preview/);
+  e.run('verLineasDocumento()');
   // Generar PDF desde «Líneas documento», con una fila vacía (o los totales) seleccionada: el documento es el del filtro
   sh.getRange(r + 1, 3).activate();
   assert.equal(e.run('documentoSeleccionado_()'), p1);
@@ -205,6 +215,7 @@ test('Líneas documento: oculta, se abre desde Presupuestos filtrada por uno y n
   assert.ok(conFormula(fnum));
   assert.equal(criterio()[1].formula, `=OR(TRIM($A4)="${p1}",$A4="")`, 'el filtro vuelve a estar como estaba');
   assert.ok(sh.isSheetHidden() && e.ss.getActiveSheet().getName() === 'Facturas');
+  assert.equal(e.log.dialogos.pop()[0], `PDF de ${fnum}`);
   // Lo escrito después de mostrar, en la misma ejecución, tampoco se pierde (el criterio se pone al final)
   e.run(`ejecutar_('t', () => { mostrarLineas_('${p1}'); escribirLineas_('OTRO-1', [{ tipo: 'Otro', concepto: 'x', cantidad: 1, precio: 5, dto: '' }]); })`);
   assert.ok(conFormula('OTRO-1'));
