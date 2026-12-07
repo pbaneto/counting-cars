@@ -317,7 +317,7 @@ function regla_(sh, a1, formula, color) {
   return { formula: f, regla: SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied(f).setBackground(color).setRanges([sh.getRange(a1)]).build() };
 }
 
-const FMT = { fecha: 'dd/mm/yyyy', fechaHora: 'dd/mm/yyyy hh:mm', euro: '#,##0.00 "€"', texto: '@', pct: '0.##%' };
+const FMT = { fecha: 'dd/mm/yyyy', fechaHora: 'dd/mm/yyyy hh:mm', euro: '#,##0.00 "€"', euroSigno: '#,##0.00 "€";[Red]-#,##0.00 "€"', texto: '@', pct: '0.##%' };
 function checkbox_() { return SpreadsheetApp.newDataValidation().requireCheckbox().build(); }
 function fechaValidacion_() { return SpreadsheetApp.newDataValidation().requireDate().setAllowInvalid(false).build(); }
 function listaValidacion_(vals) { return SpreadsheetApp.newDataValidation().requireValueInList(vals, true).setAllowInvalid(false).build(); }
@@ -370,7 +370,7 @@ function formatoTrabajos_() {
   cf('Recambios facturables RM', { fmt: FMT.euro, gris: true, ancho: 130 });
   cf('Recambios facturables Otros', { fmt: FMT.euro, gris: true, ancho: 130 });
   cf('Factura', { fmt: FMT.euro, ancho: 110 });
-  cf('Beneficio', { fmt: FMT.euro, gris: true, ancho: 110 });
+  cf('Beneficio', { fmt: FMT.euroSigno, gris: true, ancho: 110 });
   cf('Pagado', { ancho: 80 });
   cf('Avisos', { gris: true, ancho: 340 });
   if (_hojaNueva) ocultarColumnas_(sh);
@@ -398,12 +398,12 @@ function panelResumenTrabajos_(sh, n, l, fc) {
   const primeraN = `Trabajos!$${l['Nº trabajo']}$${fc + 1}`, rangoN = rango('Nº trabajo');
   const visibles = `SUBTOTAL(103,OFFSET(${primeraN},ROW(${rangoN})-ROW(${primeraN}),0,1))`;
   const cols = [
-    ['Trabajos', `=SUBTOTAL(103,${rangoN})`, '0'],
-    ['Recambios RM', `=SUBTOTAL(109,${rango('Recambios facturables RM')})`, FMT.euro],
-    ['Recambios Otros', `=SUBTOTAL(109,${rango('Recambios facturables Otros')})`, FMT.euro],
-    ['Ingresos', `=SUBTOTAL(109,${rango('Factura')})`, FMT.euro],
-    ['Morosos', `=SUMPRODUCT((${rango('Pagado')}=FALSE)*${visibles}*${rango('Factura')})`, FMT.euro],
-    ['Beneficio', `=SUBTOTAL(109,${rango('Beneficio')})`, FMT.euro],
+    ['Trabajos', `=SUBTOTAL(103,${rangoN})`, '0', 'Mes'],
+    ['Recambios RM', `=SUBTOTAL(109,${rango('Recambios facturables RM')})`, FMT.euro, 'Recambios'],
+    ['Recambios Otros', `=SUBTOTAL(109,${rango('Recambios facturables Otros')})`, FMT.euro, 'Recambios'],
+    ['Ingresos', `=SUBTOTAL(109,${rango('Factura')})`, FMT.euro, 'Ingreso'],
+    ['Morosos', `=SUMPRODUCT((${rango('Pagado')}=FALSE)*${visibles}*${rango('Factura')})`, FMT.euro, 'Morosos'],
+    ['Beneficio', `=SUBTOTAL(109,${rango('Beneficio')})`, FMT.euroSigno, 'Beneficio'],
   ];
   // Las filas del panel (encima de la cabecera) son sólo del panel: se limpian ENTERAS antes de rehacerlo. Si se ha
   // insertado una columna (p. ej. Quincena), el título combinado ha crecido y combinar sólo una parte daría error.
@@ -412,8 +412,11 @@ function panelResumenTrabajos_(sh, n, l, fc) {
     .setBackground(colorCab_(sh.getName())).setFontColor('#ffffff').setFontWeight('bold').setHorizontalAlignment('center');
   sh.getRange(2, 1, 1, cols.length).setValues([cols.map(c => c[0])])
     .setBackground(colorCab_(sh.getName())).setFontColor('#ffffff').setFontWeight('bold').setWrap(true).setHorizontalAlignment('center');
-  cols.forEach(([, formula, fmt], i) => sh.getRange(3, 1 + i).setValue(loc_(formula)).setNumberFormat(fmt));
-  sh.getRange(3, 1, 1, cols.length).setHorizontalAlignment('center').setBackground(COLORES.gris);
+  cols.forEach(([, formula, fmt, color], i) => {
+    sh.getRange(2, 1 + i).setBackground(PALETA_RES[color].cab);
+    sh.getRange(3, 1 + i).setValue(loc_(formula)).setNumberFormat(fmt).setBackground(PALETA_RES[color].fondo);
+  });
+  sh.getRange(3, 1, 1, cols.length).setHorizontalAlignment('center').setFontWeight('bold').setFontSize(11);
 }
 
 function formatoPiezas_() {

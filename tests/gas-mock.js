@@ -274,8 +274,9 @@ function crearEntorno(opts = {}) {
     return p;
   };
   const reglaCF = () => {
-    const b = { formula: '', whenFormulaSatisfied(f) { b.formula = f; return b; }, setBackground() { return b; }, setRanges() { return b; }, build() { const f = b.formula; return { formula: f, getBooleanCondition: () => ({ getCriteriaValues: () => [f] }) }; } };
-    return b;
+    const b = { formula: '', whenFormulaSatisfied(f) { b.formula = f; return p; }, build() { const f = b.formula; return { formula: f, getBooleanCondition: () => (f ? { getCriteriaValues: () => [f] } : null) }; } };
+    const p = new Proxy(b, { get: (t, k) => (k in t ? t[k] : () => p) });
+    return p;
   };
   ss.getSheets = () => ss.sheets;
   ss.getSheetByName = n => ss.sheets.find(s => s.name === n) || null;
@@ -312,7 +313,7 @@ function crearEntorno(opts = {}) {
       getActiveSpreadsheet: () => ss, openById: () => ss, flush() { io.escrito = false; }, newDataValidation: validacion, newConditionalFormatRule: reglaCF,
       newRichTextValue: () => { const v = { texto: '', url: null, enlaces: [], setText(t) { v.texto = t; return v; },
         setLinkUrl(a, b, c) { if (c === undefined) v.url = a; else v.enlaces.push({ texto: v.texto.slice(a, b), url: c }); return v; }, build() { return v; } }; return v; },
-      ProtectionType: { RANGE: 'RANGE' }, CopyPasteType: { PASTE_FORMAT: 'F', PASTE_DATA_VALIDATION: 'V' }, Dimension: { ROWS: 'ROWS', COLUMNS: 'COLUMNS' }, getUi: () => ({ alert: (a, b) => { log.alerts.push([a, b]); return log.respuestaAlert || 'OK'; }, createMenu: chain,
+      ProtectionType: { RANGE: 'RANGE' }, InterpolationType: { NUMBER: 'NUMBER' }, BorderStyle: { SOLID_MEDIUM: 'SOLID_MEDIUM' }, CopyPasteType: { PASTE_FORMAT: 'F', PASTE_DATA_VALIDATION: 'V' }, Dimension: { ROWS: 'ROWS', COLUMNS: 'COLUMNS' }, getUi: () => ({ alert: (a, b) => { log.alerts.push([a, b]); return log.respuestaAlert || 'OK'; }, createMenu: chain,
         prompt: () => ({ getSelectedButton: () => (log.respuestaPrompt ? 'OK' : 'CANCEL'), getResponseText: () => log.respuestaPrompt || '' }), ButtonSet: { OK: 1, OK_CANCEL: 2 }, Button: { OK: 'OK' } }) },
     DriveApp: { getFolderById: id => { if (!carpetas[id]) throw new Error('carpeta inexistente ' + id); return carpetas[id]; },
       getFileById: id => archivos[id], getRootFolder: () => carpetas.PADRE,
