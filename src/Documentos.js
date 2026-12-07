@@ -296,7 +296,6 @@ function protegerDocumento_(num) {
  */
 function mostrarLineas_(num) {
   const tab = leerTabla_(HOJA.LDOC), sh = tab.sh, ancho = anchoTabla_(tab), col = tab.map['Nº documento'];
-  sinFiltro_(sh);
   const filas = Math.max(sh.getMaxRows(), tab.libre + 100);
   if (filas > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), filas - sh.getMaxRows());
   let f = sh.getFilter();
@@ -304,10 +303,16 @@ function mostrarLineas_(num) {
     const r = f.getRange();
     if (r.getRow() !== 1 || r.getColumn() !== 1 || r.getNumColumns() < ancho || r.getLastRow() < filas) { f.remove(); f = null; }
   }
-  if (!f) sh.getRange(1, 1, filas, ancho).createFilter();
+  if (!f) f = sh.getRange(1, 1, filas, ancho).createFilter();
   const c = colLetra_(col), lit = String(num).replace(/"/g, '""');
   const criterio = SpreadsheetApp.newFilterCriteria().whenFormulaSatisfied(loc_(`=OR(TRIM($${c}2)="${lit}",$${c}2="")`)).build();
-  _filtros[HOJA.LDOC] = { sh, criterios: [[col, criterio]] };
+  // Si en esta ejecución ya se ha escrito en la pestaña (nuevo presupuesto), el criterio se pone al final (restaurarFiltros_);
+  // si no, directamente: quitar y volver a poner el filtro obliga a Sheets a recalcularlo dos veces.
+  if (_filtros && _filtros[HOJA.LDOC]) _filtros[HOJA.LDOC].criterios = [[col, criterio]];
+  else {
+    for (let k = 1; k <= ancho; k++) if (k !== col && f.getColumnFilterCriteria(k)) f.removeColumnFilterCriteria(k);
+    f.setColumnFilterCriteria(col, criterio);
+  }
   const primera = tab.filas.find(x => String(x.v['Nº documento']).trim() === num);
   sh.showSheet();
   sh.activate();
@@ -353,7 +358,8 @@ function seleccion_() {
 function documentoSeleccionado_() {
   const sel = seleccion_();
   const col = { [HOJA.PRES]: 'Nº', [HOJA.FACTS]: 'Nº', [HOJA.LDOC]: 'Nº documento' }[sel.hoja];
-  if (col) { const t = leerTabla_(sel.hoja), f = t.filas.find(x => x.fila === sel.fila); if (f && String(f.v[col]).trim()) return String(f.v[col]).trim(); }
+  const num = col && sel.fila > 1 ? String(hoja_(sel.hoja).getRange(`${letras_(sel.hoja)[col]}${sel.fila}`).getValue()).trim() : '';
+  if (num) return num;
   return preguntar_('Documento', `Selecciona una fila en «${HOJA.PRES}» antes de pulsar el menú, o escribe aquí el nº (P-2026-0001):`);
 }
 
