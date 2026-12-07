@@ -185,11 +185,18 @@ test('Líneas documento: oculta, se abre desde Presupuestos filtrada por uno y n
   const r = filas(e, LD).length + 4;
   assert.ok(!sh.oculta(r));
   sh.put(r, 3, 'Líquido de frenos'); sh.put(r, 5, 1); sh.put(r, 6, 12);
+  sh.getFilter().quitados = 0;
   e.ctx.__r = sh.getRange(r, 3, 1, 4); e.run('alEditar({ range: __r })');
+  assert.equal(sh.getFilter().quitados, 0, 'editar una línea visible no quita el filtro: no aparecen las de otros documentos');
   assert.deepEqual([sh.valor(r, 1), sh.valor(r, 9)], [p1, ''], 'Nº documento puesto');
   assert.match(sh.cell(r, 8).f, /ROUND/);
   assert.match(sh.cell(r, 9).f, /IVA/);
   assert.deepEqual(visibles(), [p1, p1, p1]);
+  // Generar PDF desde «Líneas documento», con una fila vacía (o los totales) seleccionada: el documento es el del filtro
+  sh.getRange(r + 1, 3).activate();
+  assert.equal(e.run('documentoSeleccionado_()'), p1);
+  sh.getRange(2, 1).activate();
+  assert.equal(e.run('documentoSeleccionado_()'), p1);
   // Emitir factura con el filtro puesto: sus líneas (ocultas por el filtro) conservan las fórmulas; la pestaña se oculta
   seleccionar('Presupuestos', 'Nº', p2);
   e.run('emitirFactura()');

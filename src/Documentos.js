@@ -36,7 +36,7 @@ function nuevoPresupuesto() {
       trabajo = r.toUpperCase();
     }
     const num = conBloqueo_(20, () => { const n = crearPresupuesto_(trabajo); mostrarLineas_(n); return n; });
-    toast_(`${num} creado: estas son sus líneas (precios sin IVA). Cámbialas o añade líneas en las filas vacías de abajo, y pulsa «Generar PDF» en Presupuestos.`,
+    toast_(`${num} creado: estas son sus líneas (precios sin IVA). Cámbialas o añade líneas en las filas vacías de abajo, y al terminar pulsa Counting Cars ▸ Generar PDF (desde aquí mismo).`,
       '📝 Presupuesto', 15);
   });
 }
@@ -342,7 +342,7 @@ function editarLineasDocumento_(r0, n, c0, nc) {
   const tab = leerTabla_(HOJA.LDOC), num = documentoFiltrado_(tab);
   const sueltas = tab.filas.filter(f => f.fila >= r0 && f.fila < r0 + n && !String(f.v['Nº documento']).trim());
   if (num && sueltas.length && leerTabla_(HOJA.PRES).filas.some(f => String(f.v['Nº']).trim() === num)) {
-    sueltas.forEach(f => actualizarFila_(tab, f.fila, { 'Nº documento': num }));
+    sueltas.forEach(f => { sinFiltroSiOculta_(tab.sh, f.fila); tab.sh.getRange(f.fila, tab.map['Nº documento']).setValue(num); f.v['Nº documento'] = num; });
   }
   editarConFormulas_(HOJA.LDOC, r0, n, c0, nc);
 }
@@ -358,8 +358,11 @@ function seleccion_() {
 function documentoSeleccionado_() {
   const sel = seleccion_();
   const col = { [HOJA.PRES]: 'Nº', [HOJA.FACTS]: 'Nº', [HOJA.LDOC]: 'Nº documento' }[sel.hoja];
-  const num = col && sel.fila > 1 ? String(hoja_(sel.hoja).getRange(`${letras_(sel.hoja)[col]}${sel.fila}`).getValue()).trim() : '';
+  const num = col && sel.fila > filaCab_(sel.hoja) ? String(hoja_(sel.hoja).getRange(`${letras_(sel.hoja)[col]}${sel.fila}`).getValue()).trim() : '';
   if (num) return num;
+  // En «Líneas documento» vale cualquier celda (una fila vacía, los totales…): el documento es el del filtro.
+  const filtrado = sel.hoja === HOJA.LDOC ? documentoFiltrado_(leerTabla_(HOJA.LDOC)) : '';
+  if (filtrado) return filtrado;
   return preguntar_('Documento', `Selecciona una fila en «${HOJA.PRES}» antes de pulsar el menú, o escribe aquí el nº (P-2026-0001):`);
 }
 

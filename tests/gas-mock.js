@@ -120,7 +120,7 @@ class Filtro {
   constructor(sh, r, c, nr, nc) { Object.assign(this, { sh, r, c, nr, nc, criterios: {} }); }
   getRange() { return new Rango(this.sh, this.r, this.c, this.nr, this.nc); }
   getColumnFilterCriteria(col) { return this.criterios[col] || null; }
-  removeColumnFilterCriteria(col) { delete this.criterios[col]; return this; }
+  removeColumnFilterCriteria(col) { this.quitados = (this.quitados || 0) + 1; delete this.criterios[col]; return this; }
   setColumnFilterCriteria(col, k) { this.criterios[col] = k; return this; }
   remove() { this.sh.filtro = null; }
   /** Criterio de prueba: sólo se ven las filas cuyo valor en esa columna está en la lista. */
@@ -142,6 +142,7 @@ class Hoja {
     if (!f || r <= f.r || r >= f.r + f.nr) return false;
     return Object.keys(f.criterios).some(c => { const x = this.cell(r, Number(c)); return Filtro.visiblesDe(f.criterios[c]).indexOf(x ? String(x.v).trim() : '') < 0; });
   }
+  isRowHiddenByFilter(r) { this.ss.io.leer(`${this.name}.isRowHiddenByFilter`); return this.oculta(r); }
   put(r, c, v) {
     if (r > this.maxRows) this.maxRows = r;
     const esFecha = Object.prototype.toString.call(v) === '[object Date]';

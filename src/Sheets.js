@@ -45,6 +45,15 @@ function sinFiltro_(sh) {
   _filtros[nombre] = { sh, criterios };
 }
 
+/**
+ * Para escribir en una fila que se ve no hace falta quitar el filtro: quitarlo y volver a ponerlo hace que, mientras
+ * dura la ejecución, aparezcan todas las filas (p. ej. las líneas de otros presupuestos al editar uno).
+ */
+function sinFiltroSiOculta_(sh, fila) {
+  if ((_filtros && sh.getName() in _filtros) || !sh.getFilter()) return;
+  if (sh.isRowHiddenByFilter(fila)) sinFiltro_(sh);
+}
+
 function restaurarFiltros_() {
   const pend = Object.keys(_filtros || {}).map(n => _filtros[n]).filter(x => x.criterios.length);
   _filtros = null;
@@ -210,10 +219,11 @@ function actualizarFila_(tabla, fila, cambios) {
  */
 function asegurarFila_(tabla, fila, actuales) {
   const formulas = FORMULAS[tabla.nombre], puestas = [];
-  sinFiltro_(tabla.sh);
+  if (tabla.esq.casillas) sinFiltro_(tabla.sh);
   if (formulas) {
     actuales = actuales || tabla.sh.getRange(fila, 1, 1, anchoTabla_(tabla)).getFormulas()[0];
     for (const h in formulas) if (tabla.map[h] && !actuales[tabla.map[h] - 1]) {
+      sinFiltroSiOculta_(tabla.sh, fila);
       tabla.sh.getRange(fila, tabla.map[h]).setFormula(loc_(formulas[h](fila)));
       puestas.push(h);
     }
