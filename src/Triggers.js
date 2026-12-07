@@ -21,13 +21,14 @@ function alAbrir() {
   }, true);
 }
 
-/** Atajo Ctrl+Alt+Shift+1 (macro de appsscript.json): en Coches, selecciona la Matrícula de la primera fila libre. */
-function irAFilaLibreCoches() {
-  ejecutar_('irAFilaLibreCoches', () => {
+/** Atajo Ctrl+Alt+Shift+1 (macro de appsscript.json): en la pestaña abierta, primera fila libre (en Matrícula si la tiene). */
+function irAFilaLibre() {
+  ejecutar_('irAFilaLibre', () => {
     _ss = SpreadsheetApp.getActiveSpreadsheet();  // la abierta en pantalla: activar celdas de una abierta por ID no se ve
-    const t = leerTabla_(HOJA.COCHES);
-    t.sh.activate();
-    t.sh.getRange(t.libre, t.map['Matrícula']).activate();
+    const nombre = _ss.getActiveSheet().getName(), esq = ESQUEMA[nombre];
+    if (!esq || !esq.entradas) { toast_(`«${nombre}» no tiene filas para rellenar.`); return; }
+    const t = leerTabla_(nombre), col = ['Matrícula'].concat(esq.cabeceras).find(h => esq.entradas.indexOf(h) >= 0 && t.map[h]);
+    t.sh.getRange(t.libre, t.map[col]).activate();
   });
 }
 

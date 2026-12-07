@@ -6,8 +6,8 @@
   "sheets": {
     "macros": [
       {
-        "menuName": "Coches: ir a la primera fila libre",
-        "functionName": "irAFilaLibreCoches",
+        "menuName": "Ir a la primera fila libre",
+        "functionName": "irAFilaLibre",
         "defaultShortcut": "Ctrl+Alt+Shift+1"
       }
     ]

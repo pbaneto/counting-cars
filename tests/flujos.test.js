@@ -557,15 +557,24 @@ test('versiones: al subir la versión se ejecutan las migraciones pendientes una
   assert.deepEqual(hechas, [], 'una sola vez');
 });
 
-test('atajo de Coches: selecciona la Matrícula de la primera fila libre', () => {
+test('atajo: primera fila libre de la pestaña abierta, en Matrícula si la tiene', () => {
   const e = entorno({});
   const coches = e.ss.getSheetByName('Coches');
   const libre = tabla(e, 'Coches').length + 2;
-  e.run('irAFilaLibreCoches()');
+  coches.activate();
+  e.run('irAFilaLibre()');
   assert.deepEqual(plano(coches.activa), [libre, 1]);
   coches.put(libre, 1, '0000AAA');
-  e.run('irAFilaLibreCoches()');
+  e.run('irAFilaLibre()');
   assert.deepEqual(plano(coches.activa), [libre + 1, 1], 'tras añadir un coche, la siguiente');
+  const alb = e.ss.getSheetByName('Albaranes');
+  alb.activate();
+  e.run('irAFilaLibre()');
+  assert.deepEqual(plano(alb.activa), [tabla(e, 'Albaranes').length + 2, 6]);
+  const cli = e.ss.getSheetByName('Clientes');
+  cli.activate();
+  e.run('irAFilaLibre()');
+  assert.deepEqual(plano(cli.activa), [tabla(e, 'Clientes').length + 2, 1]);
 });
 
 test('escribir a mano en una columna automática vuelve a poner su fórmula y avisa', () => {
