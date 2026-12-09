@@ -13,7 +13,7 @@ const TZ = 'Europe/Madrid';
  *  - MENOR: sólo diseño (formato, colores, fórmulas, paneles): la hoja lo reaplica sola.
  *  - PARCHE: arreglo de código que no toca la hoja.
  */
-const VERSION = '24.1.0';
+const VERSION = '24.2.0';
 
 const HOJA = {
   ALB: 'Albaranes', TRAB: 'Trabajos', PIEZAS: 'Piezas', ABONOS: 'Abonos', CUADRE: 'Cuadre RM', COCHES: 'Coches', RESUMEN: 'Resumen',
@@ -33,7 +33,7 @@ const ESQUEMA = {
     // Mes y Quincena: valores (no fórmulas) para poder cambiarlos a mano; se rellenan con la fecha del primer albarán.
     cabeceras: ['Mes', 'Quincena', 'Coche', 'Cliente', 'Matrícula', 'Recambios', 'Precio - abono', 'Factura', 'Beneficio', 'Pagado',
       'Nº trabajo', 'Recambios facturables RM', 'Recambios facturables Otros', 'Avisos'],
-    visibles: 10,
+    visibles: 11,
     entradas: ['Nº trabajo', 'Mes', 'Quincena', 'Matrícula', 'Factura', 'Pagado'],
     casillas: ['Pagado'],
     filasFormato: 800,

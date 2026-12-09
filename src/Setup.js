@@ -378,6 +378,7 @@ function formatoTrabajos_() {
   cf('Pagado', { ancho: 80 });
   cf('Avisos', { gris: true, ancho: 340 });
   if (_hojaNueva) ocultarColumnas_(sh);
+  sh.showColumns(colDe_(sh, 'Nº trabajo'), 1);  // se usa siempre: nunca oculta
   const R = h => `${l[h]}${fc + 1}:${l[h]}${fc + n}`;
   ponerReglas_(sh, [
     regla_(sh, R('Pagado'), `=AND($${l['Nº trabajo']}${fc + 1}<>"",$${l['Pagado']}${fc + 1}<>TRUE)`, COLORES.error),
