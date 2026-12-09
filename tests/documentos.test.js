@@ -330,6 +330,55 @@ test('al reabrir un presupuesto sus líneas se ponen al día con el trabajo (alb
   sinErrores(e);
 });
 
+test('pieza comprada fuera de RM escrita en Piezas: crea su albarán (Otros, M-0001) y sale con su nombre en el presupuesto', () => {
+  const e = entorno(), sh = e.ss.getSheetByName('Piezas');
+  e.run('repararFormulas()');
+  const m = plano(e.run(`leerTabla_('Piezas').map`)), ancho = Object.keys(m).length;
+  const escribir = (r, datos) => {
+    Object.keys(datos).forEach(h => sh.put(r, m[h], datos[h]));
+    const cols = Object.keys(datos).map(h => m[h]), c0 = Math.min(...cols);
+    e.ctx.__r = sh.getRange(r, c0, 1, Math.max(...cols) - c0 + 1); e.run('alEditar({ range: __r })');
+  };
+  // Las 4 ruedas: matrícula y precio con IVA escritos encima de sus columnas automáticas, sin nº de albarán
+  const r1 = filas(e, 'Piezas').length + 2;
+  escribir(r1, { 'Matrícula': '2500fgj', 'Descripción': 'Neumático Michelin 205/55 R16', 'Cantidad': 4, 'Precio descontado con IVA': 400 });
+  assert.equal(sh.valor(r1, m['Nº albarán']), 'M-0001');
+  assert.ok(Math.abs(sh.valor(r1, m['Precio descontado sin IVA']) - 400 / 1.21) < 1e-9, 'sin IVA sin redondear');
+  assert.match(sh.cell(r1, m['Precio descontado con IVA']).f, /ROUND/, 'vuelve su fórmula');
+  assert.match(sh.cell(r1, m['Matrícula']).f, /INDEX\(Albaranes/, 'la matrícula vuelve a salir del albarán');
+  assert.ok(!e.log.toasts.some(t => /se rellena sola/.test(t)), 'sin el aviso de columna automática');
+  const alb = filas(e, 'Albaranes').find(a => a['Nº albarán'] === 'M-0001');
+  assert.ok(alb, 'albarán creado');
+  assert.deepEqual([alb['Proveedor'], alb['Matrícula'], alb['Nº trabajo']], ['Otros', '2500FGJ', '0FGJ-1'], 'trabajo del coche, como un albarán a mano');
+  const fa = e.run(`leerTabla_('Albaranes').filas.find(f => f.v['Nº albarán'] === 'M-0001').fila`);
+  assert.equal(e.ss.getSheetByName('Albaranes').cell(fa, e.run(`leerTabla_('Albaranes').map['Precio con IVA']`)).f,
+    `=ROUND(SUMIFS(Piezas!$${e.run(`letras_('Piezas')['Precio descontado con IVA']`)}:$${e.run(`letras_('Piezas')['Precio descontado con IVA']`)},Piezas!$C:$C,"M-0001"),2)`);
+  // El montaje, en el mismo albarán (con su nº, sin matrícula): no crea otro
+  const r2 = r1 + 1, antes = filas(e, 'Albaranes').length;
+  escribir(r2, { 'Nº albarán': 'M-0001', 'Descripción': 'Montaje y equilibrado', 'Cantidad': 1, 'Precio descontado con IVA': 60.5 });
+  assert.equal(filas(e, 'Albaranes').length, antes);
+  // Otra compra sin nº: M-0002. Un nº que no existe sin matrícula: aviso
+  escribir(r2 + 1, { 'Matrícula': '2500FGJ', 'Descripción': 'Escobillas', 'Cantidad': 2, 'Precio descontado con IVA': 24.2 });
+  assert.equal(sh.valor(r2 + 1, m['Nº albarán']), 'M-0002');
+  escribir(r2 + 2, { 'Nº albarán': 'X-99', 'Descripción': 'Algo', 'Cantidad': 1 });
+  assert.match(e.log.toasts.pop(), /X-99 no está en Albaranes/);
+  assert.ok(!filas(e, 'Albaranes').some(a => a['Nº albarán'] === 'X-99'));
+  // Un albarán que ya existe (escaneado) no se toca aunque se escriba la matrícula en la pieza
+  const rm = filas(e, 'Albaranes').find(a => a['Proveedor'] === 'RM' && a['Nº albarán']);
+  const n = filas(e, 'Albaranes').length;
+  escribir(r2 + 3, { 'Nº albarán': rm['Nº albarán'], 'Matrícula': '1234ABC', 'Descripción': 'Tornillo', 'Cantidad': 1, 'Precio descontado con IVA': 1.21 });
+  assert.equal(filas(e, 'Albaranes').length, n);
+  assert.equal(filas(e, 'Albaranes').find(a => a['Nº albarán'] === rm['Nº albarán'])['Matrícula'], rm['Matrícula']);
+  // Presupuesto del trabajo: las piezas con su nombre y su precio por unidad sin IVA
+  const num = e.run(`crearPresupuesto_('0FGJ-1')`);
+  const ls = filas(e, LD).filter(l => l['Nº documento'] === num);
+  const rueda = ls.find(l => l['Concepto'] === 'Neumático Michelin 205/55 R16');
+  assert.ok(rueda && rueda['Cantidad'] === 4 && Math.abs(rueda['Precio cliente unitario'] - 82.64) < 0.001);
+  assert.ok(ls.some(l => l['Concepto'] === 'Montaje y equilibrado' && l['Precio cliente unitario'] === 50));
+  assert.ok(!ls.some(l => /M-0001/.test(l['Concepto'])), 'sin la línea «Recambios (albarán M-0001)»');
+  sinErrores(e);
+});
+
 test('hoja en español: fórmulas con ";"', () => {
   const e = entorno('es_ES');
   e.run(`crearPresupuesto_('0FGJ-1')`);

@@ -231,9 +231,21 @@ function editarPiezas_(r0, n, c0, nc) {
     const fila = tab.filas.find(f => f.fila === r);
     const g = h => vals[tab.map[h] - 1];
     const set = (h, v) => { sinFiltro_(tab.sh); tab.sh.getRange(r, tab.map[h]).setValue(v); vals[tab.map[h] - 1] = v; if (fila) fila.v[h] = v; };
-    if (filaConDatos_(vals)) avisarColumnaAutomatica_(tab, asegurarFila_(tab, r, formulasFila), c0, nc);
-    const num = normAlbaran(g('Nº albarán'));
+    // Pieza comprada fuera de RM: se escriben la matrícula y el precio con IVA encima de sus columnas automáticas (antes
+    // de que asegurarFila_ vuelva a poner sus fórmulas) y el albarán se crea solo (albaranDePiezas_).
+    const escrita = h => (tocada_(tab, h, c0, nc) && !formulasFila[tab.map[h] - 1] ? g(h) : '');
+    const matEscrita = normPlate(escrita('Matrícula')), conIva = parseNumber(escrita('Precio descontado con IVA'));
+    if (filaConDatos_(vals)) {
+      const puestas = asegurarFila_(tab, r, formulasFila).filter(h => !(h === 'Matrícula' && matEscrita) && !(h === 'Precio descontado con IVA' && Number.isFinite(conIva)));
+      avisarColumnaAutomatica_(tab, puestas, c0, nc);
+    }
+    if (Number.isFinite(conIva)) set('Precio descontado sin IVA', conIva / (1 + cfgNum_('IVA')));  // sin redondear: la fórmula con IVA da lo escrito
+    let num = normAlbaran(g('Nº albarán'));
+    if (matEscrita && !num) { num = siguienteAlbaranManual_(); set('Nº albarán', num); }
     if (String(g('Nº albarán')) !== num) { tab.sh.getRange(r, tab.map['Nº albarán']).setNumberFormat('@'); set('Nº albarán', num); }
+    if (matEscrita) albaranDePiezas_(num, matEscrita);
+    else if (num && tocada_(tab, 'Nº albarán', c0, nc) && !leerTabla_(HOJA.ALB).filas.some(f => normAlbaran(f.v['Nº albarán']) === num))
+      toast_(`El albarán ${num} no está en Albaranes: escribe también la matrícula de la pieza y se crea solo.`, '⚠ Falta la matrícula', 8);
 
     if (tocada_(tab, 'Reembolso', c0, nc)) {
       if (g('Reembolso') === true) {

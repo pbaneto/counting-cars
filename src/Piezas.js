@@ -62,3 +62,43 @@ function asegurarIdsPiezas_(tabP) {
   tabP.sh.getRange(desde, c, col.length, 1).setValues(col);
   return faltan.length;
 }
+
+// ---------------------------------------------------------------- Piezas compradas fuera de RM
+
+const PREFIJO_ALBARAN_MANUAL_ = 'M-';
+
+/** Siguiente nº para un albarán creado desde Piezas sin nº: M-0001, M-0002… (sin reutilizar los de Albaranes ni Piezas). */
+function siguienteAlbaranManual_() {
+  const re = new RegExp('^' + PREFIJO_ALBARAN_MANUAL_ + '(\\d+)$');
+  let ult = 0;
+  [[HOJA.ALB, 'Nº albarán'], [HOJA.PIEZAS, 'Nº albarán']].forEach(([h, c]) => leerTabla_(h).filas.forEach(f => {
+    const m = re.exec(normAlbaran(f.v[c]));
+    if (m) ult = Math.max(ult, Number(m[1]));
+  }));
+  return PREFIJO_ALBARAN_MANUAL_ + String(ult + 1).padStart(4, '0');
+}
+
+/**
+ * Albarán de una pieza escrita a mano en Piezas (con su matrícula). Si el albarán ya existe (escaneado o escrito antes),
+ * no se toca: la pieza sólo se une a él. Si no, se crea como «Otros» con fecha de hoy, y su trabajo, coche y matrícula
+ * completa salen igual que al escribir un albarán a mano (editarAlbaranes_). Su «Precio con IVA» es una fórmula: la
+ * suma de sus piezas con IVA, así que se rehace sola al añadir, cambiar o borrar piezas. El nº va escrito en la
+ * fórmula (no la celda de al lado) para que ordenar Albaranes no la rompa.
+ */
+function albaranDePiezas_(num, matricula) {
+  let alb = leerTabla_(HOJA.ALB);
+  if (alb.filas.some(f => normAlbaran(f.v['Nº albarán']) === num)) return false;
+  const tabP = leerTabla_(HOJA.PIEZAS), p = letras_(HOJA.PIEZAS);
+  const suma = round2(piezasDeAlbaran_(tabP, num).reduce((s, x) => s + (parseNumber(x.v['Precio descontado sin IVA']) || 0), 0) * (1 + cfgNum_('IVA')));
+  // Precio provisional (al menos 0,01): editarAlbaranes_ sólo asigna trabajo a un albarán con precio.
+  const [fila] = agregarFilas_(alb, [{ 'Fecha albarán': aFecha_(hoyISO_()), 'Proveedor': 'Otros', 'Nº albarán': num, 'Matrícula': matricula, 'Precio con IVA': suma || 0.01 }]);
+  alb.sh.getRange(fila, alb.map['Nº albarán']).setNumberFormat('@').setValue(num);
+  editarAlbaranes_(fila, 1, 1, anchoTabla_(alb));
+  alb = leerTabla_(HOJA.ALB);
+  const lit = num.replace(/"/g, '""'), col = h => `Piezas!$${p[h]}:$${p[h]}`;
+  alb.sh.getRange(fila, alb.map['Precio con IVA']).setFormula(loc_(`=ROUND(SUMIFS(${col('Precio descontado con IVA')},${col('Nº albarán')},"${lit}"),2)`));
+  const v = alb.filas.find(f => f.fila === fila).v;
+  log_('INFO', 'alEditar', `${HOJA.ALB}!${fila}`, `Albarán ${num} (Otros) creado desde Piezas para ${v['Matrícula']}, trabajo ${v['Nº trabajo'] || '—'}`);
+  toast_(`Albarán ${num} creado en Albaranes (Otros, trabajo ${v['Nº trabajo'] || '—'}). Las piezas con el nº ${num} van a ese albarán.`, '🧾 Albarán nuevo', 8);
+  return true;
+}
