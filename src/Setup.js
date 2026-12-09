@@ -427,6 +427,8 @@ function panelResumenTrabajos_(sh, n, l, fc) {
 function formatoPiezas_() {
   const sh = hoja_(HOJA.PIEZAS), n = ESQUEMA['Piezas'].filasFormato, l = letras_(HOJA.PIEZAS);
   colFmt_(sh, 'Mes', n, { gris: true, ancho: 60 });
+  colFmt_(sh, 'Quincena', n, { fmt: '0', gris: true, ancho: 75 });
+  sh.getRange(2, colDe_(sh, 'Quincena'), n, 1).setHorizontalAlignment('center');
   colFmt_(sh, 'Fecha', n, { fmt: FMT.fecha, validacion: fechaValidacion_(), ancho: 90 });
   colFmt_(sh, 'Reembolso', n, { ancho: 85 });
   colFmt_(sh, 'Matrícula', n, { blanco: true, ancho: 100 });

@@ -123,7 +123,7 @@ function datosAlbaranes_(tabAlb) {
 
 /**
  * Pone al día columnas de Piezas que son valores (no fórmulas, para poder escribirlas a mano): Fecha (si está vacía,
- * la del albarán), Mes (el de Fecha), Matrícula y Proveedor = los de su albarán (si está en Albaranes y los tiene), Precio con IVA = sin IVA × (1 + IVA) y Precio
+ * la del albarán), Mes y Quincena (las de Fecha), Matrícula y Proveedor = los de su albarán (si está en Albaranes y los tiene), Precio con IVA = sin IVA × (1 + IVA) y Precio
  * unitario con IVA = con IVA ÷ cantidad. Se llama
  * tras escanear y tras editar Piezas, Albaranes o Trabajos. Una sola escritura por columna, y sólo si algo cambia.
  * Con tabP y alb ya leídos no lee nada (editarPiezas_: en Sheets, leer después de escribir espera al recálculo).
@@ -133,7 +133,7 @@ function sincronizarPiezas_(tabP, alb) {
   if (!tabP.filas.length) return 0;
   alb = alb || datosAlbaranes_();
   const iva = cfgNum_('IVA'), desde = tabP.fc + 1, hasta = Math.max(...tabP.filas.map(f => f.fila));
-  const hs = ['Mes', 'Fecha', 'Matrícula', 'Proveedor', 'Precio con IVA', 'Precio unitario con IVA'], cols = {}, cambios = {};
+  const hs = ['Mes', 'Quincena', 'Fecha', 'Matrícula', 'Proveedor', 'Precio con IVA', 'Precio unitario con IVA'], cols = {}, cambios = {};
   hs.forEach(h => {
     cambios[h] = 0;
     cols[h] = [];
@@ -144,7 +144,7 @@ function sincronizarPiezas_(tabP, alb) {
     const con = Number.isFinite(sin) ? round2(sin * (1 + iva)) : f.v['Precio con IVA'], cant = cantidadPieza_(f.v);
     // Lo que no es una fecha (p. ej. FALSE de una casilla que se coló al insertar la columna junto a Reembolso) se vacía.
     const propia = aISO_(f.v['Fecha']), fecha = propia || a.fecha || '';
-    const nuevo = { 'Mes': fecha ? mesDe(fecha) : typeof f.v['Mes'] === 'string' ? f.v['Mes'] : '', 'Fecha': propia ? f.v['Fecha'] : aFecha_(fecha), 'Matrícula': a.matricula || normPlate(f.v['Matrícula']), 'Proveedor': a.proveedor || f.v['Proveedor'], 'Precio con IVA': con,
+    const nuevo = { 'Mes': fecha ? mesDe(fecha) : typeof f.v['Mes'] === 'string' ? f.v['Mes'] : '', 'Quincena': fecha ? quincenaDe(fecha) : typeof f.v['Quincena'] === 'number' ? f.v['Quincena'] : '', 'Fecha': propia ? f.v['Fecha'] : aFecha_(fecha), 'Matrícula': a.matricula || normPlate(f.v['Matrícula']), 'Proveedor': a.proveedor || f.v['Proveedor'], 'Precio con IVA': con,
       'Precio unitario con IVA': Number.isFinite(sin) ? round2(con / cant) : f.v['Precio unitario con IVA'] };
     hs.forEach(h => { if (nuevo[h] !== cols[h][i][0]) { cols[h][i][0] = nuevo[h]; f.v[h] = nuevo[h]; cambios[h]++; } });
   });
@@ -153,6 +153,12 @@ function sincronizarPiezas_(tabP, alb) {
   sinFiltro_(tabP.sh);
   hs.forEach(h => { if (cambios[h]) tabP.sh.getRange(desde, tabP.map[h], hasta - desde + 1, 1).setValues(cols[h]); });
   return total;
+}
+
+/** Piezas con datos y sin ID: escritas a mano y nunca procesadas (p. ej. una edición que falló). Se procesan enteras. */
+function procesarPiezasPendientes_() {
+  const tab = leerTabla_(HOJA.PIEZAS), ancho = anchoTabla_(tab);
+  tab.filas.filter(f => String(f.v['ID'] == null ? '' : f.v['ID']).trim() === '').forEach(f => editarPiezas_(f.fila, 1, 1, ancho));
 }
 
 function cantidadPieza_(v) { const c = parseNumber(v['Cantidad']); return c > 0 ? c : 1; }

@@ -394,7 +394,7 @@ test('pieza comprada fuera de RM escrita en Piezas: crea su albarán (Otros, M-0
   assert.deepEqual([alb['Proveedor'], alb['Matrícula'], alb['Nº trabajo']], ['Otros', '2500FGJ', '0FGJ-1'], 'trabajo del coche, como un albarán a mano');
   const fa = e.run(`leerTabla_('Albaranes').filas.find(f => f.v['Nº albarán'] === 'M-0001').fila`);
   assert.equal(e.ss.getSheetByName('Albaranes').cell(fa, e.run(`leerTabla_('Albaranes').map['Precio con IVA']`)).f,
-    `=ROUND(SUMIFS(Piezas!$${e.run(`letras_('Piezas')['Precio con IVA']`)}:$${e.run(`letras_('Piezas')['Precio con IVA']`)},Piezas!$E:$E,"M-0001"),2)`);
+    `=ROUND(SUMIFS(Piezas!$${e.run(`letras_('Piezas')['Precio con IVA']`)}:$${e.run(`letras_('Piezas')['Precio con IVA']`)},Piezas!$F:$F,"M-0001"),2)`);
   // El montaje, en el mismo albarán (con su nº, sin matrícula): no crea otro
   const r2 = r1 + 1, antes = filas(e, 'Albaranes').length;
   escribir(r2, { 'Nº albarán': 'M-0001', 'Descripción': 'Montaje y equilibrado', 'Cantidad': 1, 'Precio con IVA': 60.5 });
@@ -450,40 +450,36 @@ test('pieza comprada fuera de RM escrita en Piezas: crea su albarán (Otros, M-0
   sinErrores(e);
 });
 
-test('migración 26.0.0: Piezas gana Fecha; una pieza escrita con la hoja sin actualizar se procesa (albarán, precios, ID)', () => {
+test('migración 27.0.0: Piezas gana Quincena (la de Fecha), sin perder datos; editar con la hoja sin actualizar la pone al día antes', () => {
   const e = entorno(), pz = e.ss.getSheetByName('Piezas');
   e.run('repararFormulas(); sincronizarPiezas_()');
   const antes = filas(e, 'Piezas');
-  // Piezas como en la 25.0.0
-  const viejas = ['Mes', 'Reembolso', 'Matrícula', 'Nº albarán', 'Referencia pieza', 'Descripción', 'Marca', 'Cantidad', 'Precio unitario con IVA', 'Precio sin IVA',
-    'Precio con IVA', 'Proveedor', 'Avisos', 'Origen', 'Abonada a mano', 'Precio base', 'Dto', 'Fecha reembolso', 'ID'];
-  const actual = plano(e.run(`ESQUEMA['Piezas'].cabeceras`)), g = new Map();
+  // Piezas como en la 26.0.2
+  const actual = plano(e.run(`ESQUEMA['Piezas'].cabeceras`)), viejas = actual.filter(h => h !== 'Quincena'), g = new Map();
   pz.grid.forEach((v, k) => { const [r, c] = k.split(',').map(Number), i = viejas.indexOf(actual[c - 1]); if (i >= 0) g.set(r + ',' + (i + 1), v); });
   pz.grid = g;
   viejas.forEach((h, i) => pz.put(1, i + 1, h));
-  // Pieza escrita a mano antes de que la hoja se pusiera al día: el código nuevo editaba con la columna Mes que no estaba
+  // Pieza escrita a mano antes de que la hoja se ponga al día
   const r = antes.length + 2, col = h => viejas.indexOf(h) + 1;
   [['Matrícula', '2500FGJ'], ['Descripción', 'Whatercooler'], ['Cantidad', 1], ['Precio unitario con IVA', 242], ['Proveedor', 'Otros']].forEach(([h, v]) => pz.put(r, col(h), v));
-  e.run(`PropertiesService.getScriptProperties().setProperty('VERSION_HOJA', '25.0.0'); reiniciarCaches_()`);
+  e.run(`PropertiesService.getScriptProperties().setProperty('VERSION_HOJA', '26.0.2'); reiniciarCaches_()`);
   e.ctx.__r = pz.getRange(r, col('Precio unitario con IVA')); e.run('alEditar({ range: __r })');
   sinErrores(e);
   assert.equal(e.run(`PropertiesService.getScriptProperties().getProperty('VERSION_HOJA')`), e.run('VERSION'), 'al editar, la hoja se pone al día antes');
   assert.deepEqual(plano(e.run(`leerTabla_('Piezas').valores[0]`)), actual);
-  const despues = filas(e, 'Piezas');
-  const sinFecha = x => Object.assign({}, x, { 'Fecha': '', 'Fecha reembolso': '' });  // Abonos pone la de solicitud a las pedidas sin ella
-  assert.deepEqual(despues.slice(0, antes.length).map(sinFecha), antes.map(sinFecha), 'cada dato bajo su cabecera');
-  const fechas = plano(e.run(`(() => { const a = datosAlbaranes_(); return leerTabla_('Piezas').filas.slice(0, ${antes.length}).map(f => [aISO_(f.v['Fecha']), a[normAlbaran(f.v['Nº albarán'])].fecha, f.v['Mes']]); })()`));
-  assert.ok(fechas.every(([f, alb, mes]) => f && f === alb && mes === 'nov'), 'Fecha: la de su albarán; Mes: el de la fecha');
+  const despues = filas(e, 'Piezas'), sinQ = x => Object.assign({}, x, { 'Quincena': '', 'Fecha reembolso': '' });
+  assert.deepEqual(despues.slice(0, antes.length).map(sinQ), antes.map(sinQ), 'cada dato bajo su cabecera');
+  const q = plano(e.run(`leerTabla_('Piezas').filas.map(f => [quincenaDe(aISO_(f.v['Fecha'])), f.v['Quincena']])`));
+  assert.ok(q.every(([de, es]) => de === es), 'Quincena: la de Fecha');
+  assert.deepEqual(pz.ocultas.slice().sort((a, b) => a - b), [16, 17, 18, 19, 20, 21], 'Origen, Abonada a mano, Precio base, Dto, Fecha reembolso e ID');
   const nueva = despues[antes.length];
-  assert.equal(nueva['Nº albarán'], 'M-0001', 'su albarán');
-  assert.ok(filas(e, 'Albaranes').some(x => x['Nº albarán'] === 'M-0001' && x['Proveedor'] === 'Otros'));
-  assert.ok(Math.abs(nueva['Precio sin IVA'] - 200) < 1e-9 && nueva['Precio con IVA'] === 242, 'precios desde el unitario con IVA');
-  assert.ok(nueva['ID'] !== '' && e.run(`aISO_(leerTabla_('Piezas').filas[${antes.length}].v['Fecha'])`) === e.run('hoyISO_()'), 'ID y fecha de hoy');
-  // Una casilla FALSE colada en Mes y Fecha (al insertar las columnas junto a Reembolso) se vacía: Fecha exige una fecha
+  assert.equal(nueva['Nº albarán'], 'M-0001', 'la pieza escrita se procesa: su albarán');
+  assert.ok(Math.abs(nueva['Precio sin IVA'] - 200) < 1e-9 && nueva['Precio con IVA'] === 242 && nueva['ID'] !== '');
+  // Lo que no es un dato en Mes, Quincena y Fecha (una casilla FALSE colada al insertar columnas) se vacía
   const m = plano(e.run(`leerTabla_('Piezas').map`)), rr = antes.length + 3;
-  [['Mes', false], ['Fecha', false], ['Nº albarán', 'NOESTA'], ['Descripción', 'Suelta']].forEach(([h, v]) => pz.put(rr, m[h], v));
+  [['Mes', false], ['Quincena', false], ['Fecha', false], ['Nº albarán', 'NOESTA'], ['Descripción', 'Suelta']].forEach(([h, v]) => pz.put(rr, m[h], v));
   e.run('sincronizarPiezas_()');
-  assert.deepEqual([pz.valor(rr, m['Mes']), pz.valor(rr, m['Fecha'])], ['', '']);
+  assert.deepEqual([pz.valor(rr, m['Mes']), pz.valor(rr, m['Quincena']), pz.valor(rr, m['Fecha'])], ['', '', '']);
 });
 
 test('hoja en español: fórmulas con ";"', () => {

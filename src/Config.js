@@ -13,7 +13,7 @@ const TZ = 'Europe/Madrid';
  *  - MENOR: sólo diseño (formato, colores, fórmulas, paneles): la hoja lo reaplica sola.
  *  - PARCHE: arreglo de código que no toca la hoja.
  */
-const VERSION = '26.0.2';
+const VERSION = '27.0.0';
 
 const HOJA = {
   ALB: 'Albaranes', TRAB: 'Trabajos', PIEZAS: 'Piezas', ABONOS: 'Abonos', CUADRE: 'Cuadre RM', COCHES: 'Coches', RESUMEN: 'Resumen',
@@ -45,13 +45,13 @@ const ESQUEMA = {
     // conserve su ID es una fila vacía.
     // Precios: lo que me cuesta la pieza, con el descuento ya aplicado. Precio sin IVA y Precio con IVA son de la línea
     // entera (cantidad incluida). Fecha: hoy al escribir una pieza a mano; la del albarán en las escaneadas (se puede
-    // cambiar). Mes: el de Fecha (lo pone sincronizarPiezas_), para filtrar.
+    // cambiar). Mes y Quincena: las de Fecha (las pone sincronizarPiezas_), para filtrar.
     // Ocultas al final: Origen, Abonada a mano, Precio base (PVP por unidad, sin IVA: el precio cliente por defecto del
     // presupuesto), Dto, Fecha reembolso (la usa Abonos) e ID.
-    cabeceras: ['Mes', 'Fecha', 'Reembolso', 'Matrícula', 'Nº albarán', 'Referencia pieza', 'Descripción', 'Marca', 'Cantidad', 'Precio unitario con IVA',
+    cabeceras: ['Mes', 'Quincena', 'Fecha', 'Reembolso', 'Matrícula', 'Nº albarán', 'Referencia pieza', 'Descripción', 'Marca', 'Cantidad', 'Precio unitario con IVA',
       'Precio sin IVA', 'Precio con IVA', 'Proveedor', 'Avisos', 'Origen', 'Abonada a mano', 'Precio base', 'Dto', 'Fecha reembolso', 'ID'],
-    visibles: 14,
-    entradas: ['Mes', 'Fecha', 'Reembolso', 'Matrícula', 'Nº albarán', 'Referencia pieza', 'Descripción', 'Marca', 'Cantidad', 'Precio unitario con IVA',
+    visibles: 15,
+    entradas: ['Mes', 'Quincena', 'Fecha', 'Reembolso', 'Matrícula', 'Nº albarán', 'Referencia pieza', 'Descripción', 'Marca', 'Cantidad', 'Precio unitario con IVA',
       'Precio sin IVA', 'Precio con IVA', 'Proveedor', 'Origen', 'Abonada a mano', 'Precio base', 'Dto', 'Fecha reembolso'],
     casillas: ['Reembolso'],
     filasFormato: 4000,

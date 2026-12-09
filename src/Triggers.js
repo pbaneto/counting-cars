@@ -45,8 +45,13 @@ function alEditar(e) {
     if (!lock.tryLock(20000)) { toast_('Counting Cars está ocupado con otro proceso. Repite la edición en un momento.', '⚠'); return; }
     crono.paso('esperar bloqueo');
     try {
-      // Código nuevo y hoja sin actualizar (nadie la ha abierto desde clasp push): primero se pone al día.
-      if (actualizarHoja_(false)) toast_(`Hoja actualizada a la versión ${VERSION}.`);
+      // Código nuevo y hoja sin actualizar (nadie la ha abierto desde clasp push): primero se pone al día. Después, la
+      // celda editada puede estar en otra columna: no se procesa la edición, sino las piezas que hayan quedado a medias.
+      if (actualizarHoja_(false)) {
+        if (nombre === HOJA.PIEZAS) procesarPiezasPendientes_();
+        toast_(`Hoja actualizada a la versión ${VERSION}. Si lo que acabas de escribir no se ha completado, vuelve a escribirlo.`, 'Counting Cars', 8);
+        return;
+      }
       const r0 = e.range.getRow(), n = Math.min(e.range.getNumRows(), 300), c0 = e.range.getColumn(), nc = e.range.getNumColumns();
       if (nombre === HOJA.ALB) editarAlbaranes_(r0, n, c0, nc);
       else if (nombre === HOJA.TRAB) editarTrabajos_(r0, n, c0, nc);

@@ -18,22 +18,19 @@ const PROP_DISENO_PENDIENTE_ = 'DISENO_PENDIENTE';
  * versión guardada en la hoja impide que vuelva a hacer falta.
  */
 const MIGRACIONES = {
-  // Mes y Fecha de Piezas con FALSE (casilla de Reembolso copiada al insertar las columnas): «No válido» en Fecha.
-  '26.0.1': () => sincronizarPiezas_(),
-  // Piezas: columna Fecha detrás de Mes (la del albarán en las que ya hay). Y las piezas escritas mientras la hoja estaba
-  // sin actualizar (alEditar falló: aún no había columna Mes) se procesan ahora: albarán, precios, ID.
-  '26.0.0': () => {
+  // Piezas: columna Quincena detrás de Mes (la de Fecha). sincronizarPiezas_ la rellena y vacía lo que no sea un dato
+  // (casillas o fechas coladas al insertar la columna).
+  '27.0.0': () => {
     const sh = hoja_(HOJA.PIEZAS);
-    if (String(sh.getRange(1, 2).getValue()).trim() !== 'Fecha') {
+    if (String(sh.getRange(1, 2).getValue()).trim() !== 'Quincena') {
       sinFiltro_(sh);
       sh.insertColumnBefore(2);
-      sh.getRange(1, 2).setValue('Fecha');
+      sh.getRange(1, 2).setValue('Quincena');
     }
     reordenarColumnas_(HOJA.PIEZAS);
     _letras = {};
     formulasAlbaranesManuales_();
-    const tab = leerTabla_(HOJA.PIEZAS), ancho = anchoTabla_(tab);
-    tab.filas.filter(f => String(f.v['ID'] == null ? '' : f.v['ID']).trim() === '').forEach(f => editarPiezas_(f.fila, 1, 1, ancho));
+    procesarPiezasPendientes_();
     sincronizarPiezas_();
   },
 };
