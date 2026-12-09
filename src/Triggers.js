@@ -237,8 +237,16 @@ function editarPiezas_(r0, n, c0, nc) {
     const escrita = h => (tocada_(tab, h, c0, nc) ? g(h) : '');
     const matEscrita = normPlate(escrita('Matrícula')), conIva = parseNumber(escrita('Precio descontado con IVA'));
     if (filaConDatos_(vals)) avisarColumnaAutomatica_(tab, asegurarFila_(tab, r, formulasFila), c0, nc);
-    // Sin redondear: así el con IVA que calcula sincronizarPiezas_ es lo escrito.
-    if (Number.isFinite(conIva) && (!tocada_(tab, 'Precio descontado sin IVA', c0, nc) || g('Precio descontado sin IVA') === '')) set('Precio descontado sin IVA', conIva / (1 + cfgNum_('IVA')));
+    // Precio con IVA escrito (o pegado): se le quita el IVA para el sin IVA de la línea y el precio base por unidad. Sin
+    // redondear: así el con IVA que calcula sincronizarPiezas_ es lo escrito.
+    if (Number.isFinite(conIva) && (!tocada_(tab, 'Precio descontado sin IVA', c0, nc) || g('Precio descontado sin IVA') === '')) {
+      const sin = conIva / (1 + cfgNum_('IVA'));
+      set('Precio descontado sin IVA', sin);
+      if (!tocada_(tab, 'Precio base', c0, nc) || g('Precio base') === '') {
+        const cant = parseNumber(g('Cantidad')) > 0 ? parseNumber(g('Cantidad')) : 1, dto = g('Dto') === '' ? 0 : fraccionDto(g('Dto'));
+        if (dto < 1) set('Precio base', sin / cant / (1 - dto));
+      }
+    }
     // Precio base, cantidad o descuento cambiados (sin escribir a la vez el precio descontado): se recalcula el de la línea.
     const base = parseNumber(g('Precio base'));
     if (['Precio base', 'Cantidad', 'Dto'].some(h => tocada_(tab, h, c0, nc)) && Number.isFinite(base) &&

@@ -325,6 +325,7 @@ test('pieza comprada fuera de RM escrita en Piezas: crea su albarán (Otros, M-0
   escribir(r1, { 'Matrícula': '2500fgj', 'Descripción': 'Neumático Michelin 205/55 R16', 'Cantidad': 4, 'Precio descontado con IVA': 400 });
   assert.equal(sh.valor(r1, m['Nº albarán']), 'M-0001');
   assert.ok(Math.abs(sh.valor(r1, m['Precio descontado sin IVA']) - 400 / 1.21) < 1e-9, 'sin IVA sin redondear');
+  assert.ok(Math.abs(sh.valor(r1, m['Precio base']) - 400 / 1.21 / 4) < 1e-9, 'precio base: por unidad, sin IVA');
   assert.deepEqual([sh.valor(r1, m['Precio descontado con IVA']), sh.valor(r1, m['Matrícula'])], [400, '2500FGJ'], 'columnas normales: se queda lo escrito');
   assert.ok(!sh.cell(r1, m['Matrícula']).f && !sh.cell(r1, m['Precio descontado con IVA']).f);
   assert.ok(!e.log.toasts.some(t => /se rellena sola/.test(t)), 'sin el aviso de columna automática');
@@ -368,8 +369,10 @@ test('pieza comprada fuera de RM escrita en Piezas: crea su albarán (Otros, M-0
   assert.deepEqual([sh.valor(r3, m['Precio descontado sin IVA']), sh.valor(r3, m['Precio descontado con IVA'])], [20, 24.2]);
   escribir(r3, { 'Dto': 0.25 });
   assert.deepEqual([sh.valor(r3, m['Precio descontado sin IVA']), sh.valor(r3, m['Precio descontado con IVA'])], [15, 18.15]);
-  escribir(r3, { 'Precio descontado con IVA': 12.1 });
-  assert.equal(sh.valor(r3, m['Precio descontado sin IVA']), 10, 'lo escrito a mano manda');
+  escribir(r3, { 'Precio descontado con IVA': '12,10 €' });
+  assert.equal(sh.valor(r3, m['Precio descontado sin IVA']), 10, 'lo escrito (o pegado, con €) a mano manda');
+  assert.ok(Math.abs(sh.valor(r3, m['Precio base']) - 10 / 4 / 0.75) < 1e-9, 'precio base sin IVA por unidad, antes del Dto');
+  assert.equal(sh.valor(r3, m['Precio descontado con IVA']), 12.1, 'queda como número');
   // Presupuesto del trabajo: las piezas con su nombre y su precio por unidad sin IVA
   const num = e.run(`crearPresupuesto_('0FGJ-1')`);
   const ls = filas(e, LD).filter(l => l['Nº documento'] === num);
