@@ -22,19 +22,18 @@ function fechaEs_(iso) { return iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${
 
 /**
  * d: {tipo, num, fecha (ISO), presupuesto (nº del presupuesto de origen, en facturas), taller:{nombre,nif,direccion,telefono,email,iban},
- *     cliente:{nombre,fiscal,nif,direccion,telefono,email}, matricula, coche, lineas:[{concepto, referencia, cantidad, precio, dto}],
+ *     cliente:{nombre,fiscal,nif,direccion,telefono,email}, matricula, coche, lineas:[{concepto, cantidad, precioCliente (por unidad, con IVA)}],
  *     totales:{base,iva,total}, ivaPct}
  * Blanco y negro: cliente a la izquierda y taller a la derecha, las líneas con su IVA y, al pie, sólo dónde pagar.
  * El presupuesto no lleva título; la factura sí («FACTURA», encima de la raya), porque tiene que decirlo.
  */
 function htmlDocumento(d) {
   const t = d.taller || {}, c = d.cliente || {}, esFact = d.tipo === 'Factura';
-  const hayDto = d.lineas.some(l => fraccionDto(l.dto));
   const filas = d.lineas.map(l => {
-    const imp = importeLinea(l), iva = ivaLinea(l, d.ivaPct);
+    const imp = importeLinea(l, d.ivaPct), iva = ivaLinea(l, d.ivaPct);
     return `<tr>
       <td>${escHtml_(l.concepto)}</td>
-      <td class="n">${numEs_(l.cantidad)}</td><td class="n">${euros_(l.precio)}</td>${hayDto ? `<td class="n">${fraccionDto(l.dto) ? numEs_(fraccionDto(l.dto) * 100) + ' %' : ''}</td>` : ''}
+      <td class="n">${numEs_(l.cantidad)}</td><td class="n">${euros_(parseNumber(l.precioCliente) / (1 + d.ivaPct))}</td>
       <td class="n">${euros_(imp)}</td><td class="n">${euros_(iva)}</td><td class="n b">${euros_(imp + iva)}</td></tr>`;
   }).join('');
   const linea = xs => xs.filter(Boolean).map(escHtml_).join(' · ');
@@ -69,7 +68,7 @@ function htmlDocumento(d) {
 </tr></table>
 ${esFact ? '<div class="titulo">FACTURA</div>' : ''}<div class="refs"${esFact ? ' style="margin-top:0"' : ''}>${refs.join(' &nbsp;·&nbsp; ')}</div>
 <table class="lineas">
-  <tr><th>Concepto</th><th class="n">Cant.</th><th class="n">Precio</th>${hayDto ? '<th class="n">Dto.</th>' : ''}<th class="n">Importe</th><th class="n">${iva}</th><th class="n">Total</th></tr>
+  <tr><th>Concepto</th><th class="n">Cant.</th><th class="n">Precio</th><th class="n">Importe</th><th class="n">${iva}</th><th class="n">Total</th></tr>
   ${filas}
 </table>
 <table class="tot" style="margin-top:28px"><tr><td style="width:60%"></td><td>

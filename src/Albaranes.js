@@ -13,7 +13,7 @@ function procesarAlbaranes() {
     if (cfgErr) throw new Error(cfgErr.error);
     releerDescuadrados_(archivos, resultados, ctx.iva);
 
-    const cuenta = { creado: 0, completado: 0, reembolso: 0, duplicado: 0, abono: 0, descuadre: 0, error: 0, pendiente: 0 };
+    const cuenta = { creado: 0, completado: 0, actualizado: 0, reembolso: 0, duplicado: 0, abono: 0, descuadre: 0, error: 0, pendiente: 0 };
     const descuadres = [], parecidos = [], dudas = [], mover = [];
     let fallo = null;
     // Las hojas sin total, primero: así la 2ª hoja de un albarán encuentra la 1ª aunque se haya escaneado antes.
@@ -53,7 +53,7 @@ function procesarAlbaranes() {
       });
     }
     const linea = (n, txt) => (n ? `${txt}: ${n}\n` : '');
-    let msg = linea(cuenta.creado, 'Albaranes nuevos') + linea(cuenta.completado, 'Albaranes completados con su 2ª hoja') + linea(cuenta.reembolso, 'Reembolsos marcados') + linea(cuenta.duplicado, 'Duplicados ignorados') +
+    let msg = linea(cuenta.creado, 'Albaranes nuevos') + linea(cuenta.completado, 'Albaranes completados con su 2ª hoja') + linea(cuenta.actualizado, 'Albaranes actualizados con más líneas') + linea(cuenta.reembolso, 'Reembolsos marcados') + linea(cuenta.duplicado, 'Duplicados ignorados') +
       linea(cuenta.abono, 'Albaranes de abono (a Líneas RM y Abonos)') + linea(cuenta.error, 'No legibles (carpeta Errores)') +
       linea(cuenta.pendiente, 'Sin procesar, siguen en Entrada');
     if (descuadres.length) msg += `\nNo cuadran los importes, siguen en Entrada (${descuadres.length}):\n` + descuadres.map(d => '• ' + d).join('\n') + '\n';
@@ -95,7 +95,7 @@ function contextoAlbaranes_() {
   return { alb, trab, piezas, pdfs, idsPdf, iva: cfgNum_('IVA'), hoy: hoyISO_(), tocaAbonos: false, lineas: null, coches };
 }
 
-/** Devuelve { estado: 'creado' | 'completado' | 'reembolso' | 'duplicado' | 'abono' | 'descuadre' | 'error', motivo }. */
+/** Devuelve { estado: 'creado' | 'completado' | 'actualizado' | 'reembolso' | 'duplicado' | 'abono' | 'descuadre' | 'error', motivo }. */
 function procesarDocAlbaran_(ctx, archivo, doc) {
   const ref = archivo.getName(), num = doc.numero_albaran, hoy = ctx.hoy;
   if (ctx.idsPdf.has(archivo.getId())) { log_('AVISO', 'procesarAlbaranes', ref, 'Este PDF ya estaba registrado: se archiva sin cambios'); return { estado: 'duplicado' }; }
@@ -118,12 +118,21 @@ function procesarDocAlbaran_(ctx, archivo, doc) {
 
   const existente = num ? ctx.alb.filas.find(f => normAlbaran(f.v['Nº albarán']) === num) : null;
   if (existente) {
-    const hoja = hojaQueFalta(existente.v['Precio con IVA'], existente.v['Nota escaneo'], doc, ctx.iva);
-    if (hoja === 'completa') return completarConSegundaHoja_(ctx, archivo, doc, existente, lineasPiezas);
-    if (hoja === 'no cuadra') {
-      const motivo = `parece la 2ª hoja del albarán ${num}, pero ${existente.v['Precio con IVA']} € más sus líneas no dan el total de ${doc.total} €`;
-      log_('AVISO', 'procesarAlbaranes', ref, `${motivo}: no se añade y el PDF se queda en Entrada`);
-      return { estado: 'descuadre', motivo };
+    if (hojaQueFalta(existente.v['Precio con IVA'], existente.v['Nota escaneo'], doc, ctx.iva) === 'completa') return completarConSegundaHoja_(ctx, archivo, doc, existente, lineasPiezas);
+    // RM va ampliando un mismo albarán (o solicitud) con más líneas: mismo nº con total mayor = versión nueva, que
+    // sustituye a la guardada. Con total menor es una versión anterior: sólo cuenta si trae alguna R.
+    const guardado = parseNumber(existente.v['Precio con IVA']);
+    if (Number.isFinite(guardado) && parseNumber(doc.total) > guardado + 0.05) {
+      const problemas = cuadreAlbaran(doc, ctx.iva);
+      if (problemas.length) {
+        const motivo = `parece una versión ampliada del albarán ${num} (${guardado} € → ${doc.total} €), pero sus importes no cuadran (${problemas.join('; ')})`;
+        log_('AVISO', 'procesarAlbaranes', ref, `${motivo}: no se cambia y el PDF se queda en Entrada`);
+        return { estado: 'descuadre', motivo };
+      }
+      return actualizarConVersionMayor_(ctx, archivo, doc, existente, lineasPiezas, v.warnings);
+    }
+    if (Number.isFinite(guardado) && parseNumber(doc.total) < guardado - 0.05) {
+      log_('AVISO', 'procesarAlbaranes', ref, `Albarán ${num}: ya está guardado con un total mayor (${guardado} €), esta versión (${doc.total} €) es anterior`);
     }
     return procesarSegundoEscaneo_(ctx, archivo, doc, existente, lineasPiezas);
   }
@@ -188,6 +197,34 @@ function completarConSegundaHoja_(ctx, archivo, doc, existente, lineasPiezas) {
   ctx.idsPdf.add(archivo.getId());
   log_('INFO', 'procesarAlbaranes', `${HOJA.ALB}!${existente.fila}`, `Albarán ${num} completado con su 2ª hoja (${archivo.getName()}): total ${doc.total} €, ${lineasPiezas.length} pieza(s) nueva(s)`);
   return { estado: 'completado' };
+}
+
+/**
+ * Versión ampliada de un albarán ya guardado (mismo nº, total mayor): su total pasa a la fila, «Ver PDF» enlaza el PDF
+ * nuevo, se añaden las piezas que aún no estaban y se marcan las R de las que ya estaban. Las piezas guardadas no se
+ * borran (pueden tener reembolsos o estar en un presupuesto).
+ */
+function actualizarConVersionMayor_(ctx, archivo, doc, existente, lineasPiezas, avisos) {
+  const num = doc.numero_albaran, antes = existente.v['Precio con IVA'], hoy = ctx.hoy;
+  const piezasAlb = piezasDeAlbaran_(ctx.piezas, num);
+  const nuevas = lineasNuevas(piezasAlb.map(p => ({ ref: p.v['Referencia pieza'], desc: p.v['Descripción'], importe: p.v['Precio descontado sin IVA'] })), lineasPiezas);
+  const resumen = `Actualizado ${hoy.slice(8)}/${hoy.slice(5, 7)}: ${antes} € → ${doc.total} €`;
+  const previa = quitarAvisoSinTotal(existente.v['Nota escaneo']);
+  const nota = [doc.totalCalculado ? AVISO_SIN_TOTAL : '', previa, resumen].filter(Boolean).join(' | ');
+  actualizarFila_(ctx.alb, existente.fila, { 'Precio con IVA': doc.total, 'Nota escaneo': nota });
+  if (nuevas.length) {
+    const filas = agregarFilas_(ctx.piezas, filasPiezas_(ctx.piezas, nuevas, num, hoy, 'Escaneo'));
+    enlazarFilasPiezas_(ctx.piezas, filas, num, urlPdf_(archivo.getId()));
+    if (nuevas.some(l => l.reembolso)) ctx.tocaAbonos = true;
+  }
+  ctx.pdfs[existente.fila] = [archivo.getId()];
+  ponerPdfs_(ctx.alb, existente.fila, ctx.pdfs[existente.fila]);
+  ctx.idsPdf.add(archivo.getId());
+  avisos.filter(w => w !== AVISO_SIN_TOTAL).forEach(w => log_('AVISO', 'procesarAlbaranes', archivo.getName(), w));
+  log_('INFO', 'procesarAlbaranes', `${HOJA.ALB}!${existente.fila}`, `Albarán ${num} actualizado con una versión con más líneas (${archivo.getName()}): ${antes} € → ${doc.total} €, ${nuevas.length} pieza(s) nueva(s)`);
+  const conR = lineasPiezas.filter(l => l.reembolso && nuevas.indexOf(l) < 0);
+  if (conR.length) procesarSegundoEscaneo_(ctx, archivo, Object.assign({}, doc, { lineas: conR }), existente, conR);
+  return { estado: 'actualizado' };
 }
 
 /** El albarán ya existe: con R -> marca esas piezas; sin R -> escaneo duplicado, no se añade nada. */

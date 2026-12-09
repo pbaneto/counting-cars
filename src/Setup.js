@@ -514,15 +514,16 @@ function formatoLineasDoc_() {
   const sh = hoja_(HOJA.LDOC), n = ESQUEMA['Líneas documento'].filasFormato, fc = filaCab_(HOJA.LDOC);
   const cf = (h, o) => colFmt_(sh, h, n, o, fc);
   cf('Nº documento', { fmt: FMT.texto, ancho: 110 });
-  cf('Tipo', { ancho: 110, validacion: SpreadsheetApp.newDataValidation().requireValueInList(TIPOS_LINEA, true).setAllowInvalid(true).build() });
   cf('Concepto', { ancho: 320 });
-  cf('Referencia', { ancho: 140 });
   cf('Cantidad', { ancho: 70 });
-  cf('Precio', { fmt: FMT.euro, ancho: 90 });
-  cf('Dto', { fmt: FMT.pct, ancho: 60 });
+  cf('Precio original', { fmt: FMT.euro, ancho: 100 });
+  cf('Precio original + IVA', { fmt: FMT.euro, gris: true, ancho: 140 });
+  cf('Mi descuento', { fmt: FMT.pct, ancho: 95 });
+  cf('Mi precio', { fmt: FMT.euro, gris: true, ancho: 90 });
+  cf('Mi precio + IVA', { fmt: FMT.euro, gris: true, ancho: 110 });
+  cf('Precio cliente', { fmt: FMT.euro, ancho: 105 });
   cf('Importe', { fmt: FMT.euro, gris: true, ancho: 100 });
   cf('IVA', { fmt: FMT.euro, gris: true, ancho: 90 });
-  cf('ID pieza', { ancho: 70 });
   panelTotalesDocumento_(sh, letras_(HOJA.LDOC), fc);
 }
 

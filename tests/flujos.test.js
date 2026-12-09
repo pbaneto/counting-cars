@@ -315,6 +315,33 @@ test('procesarAlbaranes: la 2ª hoja completa el albarán aunque llegue antes y 
   assert.equal(e.carpetas.PROC.ficheros.length, 5);
 });
 
+test('procesarAlbaranes: mismo nº con total mayor = versión ampliada (actualiza la fila); con total menor o igual, se ignora', () => {
+  const [correa, aceite, sigaus] = albaranRaw().lineas;
+  const v1 = albaranRaw({ lineas: [correa, sigaus], base_imponible: 11.40, iva_importe: 2.39, total: 13.79 });
+  const v2 = albaranRaw();
+  const e = entorno({ 'v1.pdf': v1, 'v2.pdf': v2, 'v1-otra.pdf': v1, 'v2-otra.pdf': v2 });
+  ['ENT', 'PROC', 'FRA', 'FRAP'].forEach(id => e.mkFolder(id, id));
+  const alb = () => plano(tabla(e, 'Albaranes').filter(a => a['Nº albarán'] === '462446'));
+  const refs = () => tabla(e, 'Piezas').filter(p => p['Nº albarán'] === '462446').map(p => p['Referencia pieza']).join();
+  subir(e, ['v1.pdf'], 'ENT');
+  e.run('procesarAlbaranes()');
+  assert.equal(alb()[0]['Precio con IVA'], 13.79);
+  subir(e, ['v2.pdf'], 'ENT');
+  e.run('procesarAlbaranes()');
+  assert.equal(alb().length, 1);
+  assert.equal(alb()[0]['Precio con IVA'], 44.54, 'se queda el total mayor');
+  assert.match(alb()[0]['Nota escaneo'], /Actualizado .*13\.79 € → 44\.54 €/);
+  assert.equal(refs(), 'DAYCO6PK1090EE,KRAFF47054', 'sólo se añade la pieza nueva');
+  const idV2 = e.carpetas.PROC.ficheros.find(f => f.nombre === 'v2.pdf').getId();
+  assert.ok(e.ss.getSheetByName('Albaranes').cell(2 + tabla(e, 'Albaranes').findIndex(a => a['Nº albarán'] === '462446'), 13).f.includes(idV2), '«Ver PDF» enlaza la versión nueva');
+  // La versión anterior o la misma otra vez: no cambia nada
+  subir(e, ['v1-otra.pdf', 'v2-otra.pdf'], 'ENT');
+  e.run('procesarAlbaranes()');
+  assert.equal(alb()[0]['Precio con IVA'], 44.54);
+  assert.equal(refs(), 'DAYCO6PK1090EE,KRAFF47054');
+  assert.equal(e.carpetas.ENT.ficheros.length, 0);
+});
+
 test('albarán de dos hojas: «Ver PDF» enlaza las dos, en el mismo lote o en otro, y un reescaneo de cualquiera se reconoce', () => {
   const [correa, aceite, sigaus] = albaranRaw().lineas;
   const hoja1 = albaranRaw({ total: null, base_imponible: null, iva_importe: null, lineas: [correa] });

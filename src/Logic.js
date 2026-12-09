@@ -180,6 +180,22 @@ function hojaQueFalta(precioGuardado, nota, doc, iva) {
   return Math.abs(parseNumber(precioGuardado) + nuevas * (1 + iva) - parseNumber(doc.total)) <= 0.05 ? 'completa' : 'no cuadra';
 }
 
+/**
+ * Líneas de una versión nueva (ampliada) de un albarán que aún no están entre sus piezas guardadas. Cada pieza guardada
+ * sólo cubre una línea: misma referencia (o descripción, si no hay referencia) e importe (±0,01 €).
+ * guardadas: [{ref, desc, importe}].
+ */
+function lineasNuevas(guardadas, lineas) {
+  const clave = (ref, desc) => refKey(ref) || refKey(desc);
+  const libres = (guardadas || []).map(g => ({ k: clave(g.ref, g.desc), imp: parseNumber(g.importe), usada: false }));
+  return (lineas || []).filter(l => {
+    const k = clave(l.referencia, l.descripcion), imp = parseNumber(l.importe);
+    const g = libres.find(x => !x.usada && x.k === k && Math.abs(x.imp - imp) <= 0.01);
+    if (g) g.usada = true;
+    return !g;
+  });
+}
+
 function quitarAvisoSinTotal(nota) {
   return String(nota || '').replace(AVISO_SIN_TOTAL, '').replace(/^[\s;|]+/, '').replace(/[\s;|]+$/, '').replace(/;\s*;/, ';');
 }
@@ -513,50 +529,47 @@ function fraccionDto(v) {
   return n > 1 ? n / 100 : n;
 }
 
-/** Importe sin IVA de una línea: cantidad × precio × (1 − dto), a 2 decimales (igual que la fórmula de la hoja). */
-function importeLinea(l) {
-  const c = parseNumber(l.cantidad), p = parseNumber(l.precio);
+/** Importe sin IVA de una línea: cantidad × precio cliente (con IVA) / (1 + IVA), a 2 decimales (igual que la fórmula de la hoja). */
+function importeLinea(l, iva) {
+  const c = parseNumber(l.cantidad), p = parseNumber(l.precioCliente);
   if (!Number.isFinite(c) || !Number.isFinite(p)) return 0;
-  return round2(c * p * (1 - fraccionDto(l.dto)));
+  return round2(c * p / (1 + iva));
 }
 
 /** IVA de una línea, a 2 decimales (igual que la columna IVA de la hoja). */
-function ivaLinea(l, iva) { return round2(importeLinea(l) * iva); }
+function ivaLinea(l, iva) { return round2(importeLinea(l, iva) * iva); }
 
 /** Totales de un documento: suma de importes y suma del IVA de cada línea (así cuadra con la columna IVA del PDF). */
 function totalesDocumento(lineas, iva) {
-  const base = round2(lineas.reduce((s, l) => s + importeLinea(l), 0));
+  const base = round2(lineas.reduce((s, l) => s + importeLinea(l, iva), 0));
   const cuota = round2(lineas.reduce((s, l) => s + ivaLinea(l, iva), 0));
   return { base, iva: cuota, total: round2(base + cuota) };
 }
 
 /**
- * Líneas de un presupuesto a partir de un trabajo.
- *  - piezas: [{id, albaran, referencia, descripcion, cantidad, precioBase, costeSinIva, reembolso}] de sus albaranes.
+ * Líneas de un presupuesto a partir de un trabajo. Precios por unidad; precioCliente (con IVA) = precio original + IVA.
+ *  - piezas: [{albaran, descripcion, cantidad, precioBase, descuento, costeSinIva, reembolso}] de sus albaranes.
  *    Las que tienen Reembolso no se cobran (se han devuelto).
- *  - albaranesSinPiezas: [{albaran, proveedor, precioConIva}] sin desglose (p. ej. "Otros" a mano): una línea por albarán.
- *  - margen: '' = PVP de tarifa (precio base); un número = coste sin IVA × (1 + margen).
- *  - precioHora: precio de la línea de mano de obra (siempre se añade una).
+ *  - albaranesSinPiezas: [{albaran, proveedor, precioConIva}] sin desglose (p. ej. "Otros" a mano): una línea por albarán,
+ *    a lo que me costó.
+ *  - precioHora: precio sin IVA de la línea de mano de obra (siempre se añade una).
  */
-function lineasPresupuesto({ piezas, albaranesSinPiezas, margen, precioHora, iva }) {
-  const m = margen === '' || margen == null ? null : parseNumber(margen);
+function lineasPresupuesto({ piezas, albaranesSinPiezas, precioHora, iva }) {
   const out = [];
   (piezas || []).filter(p => p.reembolso !== true).forEach(p => {
     const cant = parseNumber(p.cantidad) > 0 ? parseNumber(p.cantidad) : 1;
-    const coste = parseNumber(p.costeSinIva), pvp = parseNumber(p.precioBase);
-    let precio;
-    if (m !== null && Number.isFinite(m) && Number.isFinite(coste)) precio = round2(coste / cant * (1 + m));
-    else if (Number.isFinite(pvp) && pvp > 0) precio = round2(pvp);
-    else precio = Number.isFinite(coste) ? round2(coste / cant) : 0;
-    out.push({ tipo: 'Pieza', concepto: String(p.descripcion || '').trim(), referencia: String(p.referencia || '').trim(), cantidad: cant, precio, dto: '', idPieza: p.id });
+    const pvp = parseNumber(p.precioBase), coste = parseNumber(p.costeSinIva);
+    const original = Number.isFinite(pvp) && pvp > 0 ? round2(pvp) : '';
+    const cliente = original !== '' ? round2(original * (1 + iva)) : Number.isFinite(coste) ? round2(coste / cant * (1 + iva)) : 0;
+    out.push({ concepto: String(p.descripcion || '').trim(), cantidad: cant, precioOriginal: original,
+      dtoMio: original !== '' && p.descuento !== '' && p.descuento != null ? fraccionDto(p.descuento) : '', precioCliente: cliente });
   });
   (albaranesSinPiezas || []).forEach(a => {
     const total = parseNumber(a.precioConIva);
     if (!(total > 0)) return;
-    const base = round2(total / (1 + iva)), precio = m !== null && Number.isFinite(m) ? round2(base * (1 + m)) : base;
-    out.push({ tipo: 'Pieza', concepto: `Recambios (albarán ${a.albaran || 's/n'}${a.proveedor ? ', ' + a.proveedor : ''})`, referencia: '', cantidad: 1, precio, dto: '', idPieza: '' });
+    out.push({ concepto: `Recambios (albarán ${a.albaran || 's/n'}${a.proveedor ? ', ' + a.proveedor : ''})`, cantidad: 1, precioOriginal: '', dtoMio: '', precioCliente: round2(total) });
   });
-  out.push({ tipo: 'Mano de obra', concepto: 'Mano de obra', referencia: '', cantidad: 1, precio: round2(parseNumber(precioHora) || 0), dto: '', idPieza: '' });
+  out.push({ concepto: 'Mano de obra', cantidad: 1, precioOriginal: '', dtoMio: '', precioCliente: round2((parseNumber(precioHora) || 0) * (1 + iva)) });
   return out;
 }
 
@@ -582,7 +595,7 @@ function avisosDocumento(doc, taller) {
 
 if (typeof module !== 'undefined') {
   module.exports = { IVA_DEFECTO, MESES, round2, parseNumber, normPlate, normAlbaran, albaranOrigen, mapaMatriculas, refKey, jobPrefix, nextJobNumber,
-    pickOpenJob, destinoTrabajoViejo, isoValid, daysBetween, quincenaDe, mesDe, MATRICULA_LARGO_MIN_COCHE, ultimoDiaMes, rangoQuincena, esResiduo, lineasParaPiezas, validarAlbaran, AVISO_SIN_TOTAL, completarTotal, hojaQueFalta, quitarAvisoSinTotal, cuadreAlbaran,
+    pickOpenJob, destinoTrabajoViejo, isoValid, daysBetween, quincenaDe, mesDe, MATRICULA_LARGO_MIN_COCHE, ultimoDiaMes, rangoQuincena, esResiduo, lineasParaPiezas, validarAlbaran, AVISO_SIN_TOTAL, completarTotal, hojaQueFalta, quitarAvisoSinTotal, lineasNuevas, cuadreAlbaran,
     validarFactura, periodoFactura, clavesAbonos, lineasOmitidasDeBloques, SIN_PIEZA, idPiezaDe, emparejarAbonos, informeAbonos, esMarcaReembolso, aplicarReembolsos, buscarFilaManual, buscarNumeroMalLeido, resolverMatricula, localizarFormula, usaPuntoYComa, compararVersiones, cambiaDiseno,
     siguienteNumeroDoc, fraccionDto, importeLinea, ivaLinea, totalesDocumento, lineasPresupuesto, clientesNuevos, avisosDocumento };
 }

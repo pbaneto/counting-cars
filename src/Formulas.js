@@ -96,9 +96,15 @@ const FORMULAS = {
   },
 
   'Líneas documento': {
+    'Precio original + IVA': r => { const P = `${letras_(HOJA.LDOC)['Precio original']}${r}`; return `=IF(${P}="","",ROUND(${P}*(1+IVA),2))`; },
+    'Mi precio': r => {
+      const l = letras_(HOJA.LDOC), P = `${l['Precio original']}${r}`;
+      return `=IF(${P}="","",ROUND(${P}*(1-N(${l['Mi descuento']}${r})),2))`;
+    },
+    'Mi precio + IVA': r => { const M = `${letras_(HOJA.LDOC)['Mi precio']}${r}`; return `=IF(${M}="","",ROUND(${M}*(1+IVA),2))`; },
     'Importe': r => {
-      const l = letras_(HOJA.LDOC), C = `${l['Cantidad']}${r}`, P = `${l['Precio']}${r}`;
-      return `=IF(OR(${C}="",${P}=""),"",ROUND(${C}*${P}*(1-N(${l['Dto']}${r})),2))`;
+      const l = letras_(HOJA.LDOC), C = `${l['Cantidad']}${r}`, P = `${l['Precio cliente']}${r}`;
+      return `=IF(OR(${C}="",${P}=""),"",ROUND(${C}*${P}/(1+IVA),2))`;
     },
     'IVA': r => { const I = `${letras_(HOJA.LDOC)['Importe']}${r}`; return `=IF(${I}="","",ROUND(${I}*IVA,2))`; },
   },

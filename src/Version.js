@@ -18,14 +18,37 @@ const PROP_DISENO_PENDIENTE_ = 'DISENO_PENDIENTE';
  * versión guardada en la hoja impide que vuelva a hacer falta.
  */
 const MIGRACIONES = {
-  // Facturas gana la columna Estado (para marcar las anuladas) delante de Avisos.
-  '15.0.0': () => {
-    const sh = hoja_(HOJA.FACTS);
-    const cab = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), 1)).getValues()[0].map(x => String(x).trim());
-    if (cab.indexOf('Estado') >= 0 || cab.indexOf('Avisos') < 0) return;
-    sh.insertColumnBefore(cab.indexOf('Avisos') + 1);
-    sh.getRange(1, cab.indexOf('Avisos') + 1).setValue('Estado');
-    delete _letras[HOJA.FACTS];
+  // Líneas documento: fuera Tipo, Referencia, Precio, Dto e ID pieza; entran precio original, mi descuento, mi precio y
+  // Precio cliente (con IVA). Precio cliente = Precio × (1 − Dto) × (1 + IVA) sin redondear, para que el importe de las
+  // líneas ya hechas no cambie. Precio original y Mi descuento salen de la pieza (ID pieza) si la hay.
+  // Los totales de Presupuestos son SUMIFS sobre las columnas Importe e IVA, que se mueven: se vuelven a escribir.
+  '16.0.0': () => {
+    const sh = hoja_(HOJA.LDOC), fc = ESQUEMA['Líneas documento'].filaCabecera, iva = cfgNum_('IVA');
+    sinFiltro_(sh);
+    const ancho = Math.max(sh.getLastColumn(), 1), alto = Math.max(sh.getLastRow() - fc + 1, 1);
+    const vals = sh.getRange(fc, 1, alto, ancho).getValues(), cab = vals[0].map(x => String(x).trim());
+    if (cab.indexOf('Tipo') < 0 || cab.indexOf('Precio cliente') >= 0) return;
+    const col = h => cab.indexOf(h), piezas = {};
+    leerTabla_(HOJA.PIEZAS).filas.forEach(f => { piezas[String(f.v['ID']).trim()] = f.v; });
+    const nuevas = vals.slice(1).filter(r => r.some(x => x !== '')).map(r => {
+      const g = h => col(h) >= 0 ? r[col(h)] : '';
+      const precio = parseNumber(g('Precio')), p = piezas[String(g('ID pieza')).trim()];
+      const base = p ? parseNumber(p['Precio base']) : NaN;
+      return [g('Nº documento'), g('Concepto'), g('Cantidad'), Number.isFinite(base) ? base : '', '',
+        Number.isFinite(base) && p['Descuento aplicado'] !== '' ? fraccionDto(p['Descuento aplicado']) : '', '', '',
+        Number.isFinite(precio) ? precio * (1 - fraccionDto(g('Dto'))) * (1 + iva) : '', '', ''];
+    });
+    const cabNuevas = ESQUEMA['Líneas documento'].cabeceras, total = Math.max(ancho, cabNuevas.length);
+    sh.getRange(fc, 1, alto, total).clearContent().clearDataValidations();
+    sh.getRange(fc + 1, 1, alto, total).clearFormat();
+    sh.getRange(fc, 1, 1, cabNuevas.length).setValues([cabNuevas]);
+    if (nuevas.length) sh.getRange(fc + 1, 1, nuevas.length, cabNuevas.length).setValues(nuevas);
+    delete _letras[HOJA.LDOC];
+    const pres = leerTabla_(HOJA.PRES);
+    pres.filas.filter(f => String(f.v['Nº']).trim()).forEach(f => actualizarFila_(pres, f.fila, formulasTotales_(f.fila)));
+    const cfg = leerTabla_(HOJA.CONFIG), margen = cfg.filas.find(f => String(f.v['Clave']).trim() === 'MARGEN_PIEZAS');
+    if (margen) cfg.sh.deleteRow(margen.fila);
+    _cfg = null;
   },
 };
 

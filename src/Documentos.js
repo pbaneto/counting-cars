@@ -19,7 +19,6 @@
 const TIPO_DOC = { PRES: 'Presupuesto', FACT: 'Factura' };
 // Estado de un presupuesto: Borrador → Emitido (al generar el PDF) → Facturado.
 const ESTADOS_DOC = ['Borrador', 'Emitido', 'Facturado'];
-const TIPOS_LINEA = ['Pieza', 'Mano de obra', 'Otro'];
 const ANULADA = 'Anulada';
 
 // ---------------------------------------------------------------- Menú
@@ -40,7 +39,7 @@ function nuevoPresupuesto() {
       trabajo = r.toUpperCase();
     }
     const num = conBloqueo_(20, () => { const n = crearPresupuesto_(trabajo); mostrarLineas_(n); return n; });
-    toast_(`${num} creado: estas son sus líneas (precios sin IVA). Cámbialas o añade líneas en las filas vacías de abajo, y al terminar pulsa Counting Cars ▸ Generar PDF (desde aquí mismo).`,
+    toast_(`${num} creado: estas son sus líneas. Cambia el «Precio cliente» (con IVA) o añade líneas en las filas vacías de abajo, y al terminar pulsa Counting Cars ▸ Generar PDF (desde aquí mismo).`,
       '📝 Presupuesto', 15);
   });
 }
@@ -132,8 +131,8 @@ function crearPresupuesto_(trabajo) {
   const tabP = leerTabla_(HOJA.PIEZAS);
   leerTabla_(HOJA.ALB).filas.filter(f => mismoTrabajo_(f.v['Nº trabajo'], trabajo)).forEach(a => {
     const num = normAlbaran(a.v['Nº albarán']), ps = num ? piezasDeAlbaran_(tabP, num) : [];
-    if (ps.length) ps.forEach(p => piezas.push({ id: p.v['ID'], albaran: num, referencia: p.v['Referencia pieza'], descripcion: p.v['Descripción'],
-      cantidad: p.v['Cantidad'], precioBase: p.v['Precio base'], costeSinIva: p.v['Precio descontado sin IVA'], reembolso: p.v['Reembolso'] === true }));
+    if (ps.length) ps.forEach(p => piezas.push({ albaran: num, descripcion: p.v['Descripción'], cantidad: p.v['Cantidad'], precioBase: p.v['Precio base'],
+      descuento: p.v['Descuento aplicado'], costeSinIva: p.v['Precio descontado sin IVA'], reembolso: p.v['Reembolso'] === true }));
     else sinPiezas.push({ albaran: num, proveedor: a.v['Proveedor'], precioConIva: a.v['Precio con IVA'] });
   });
   const coche = leerTabla_(HOJA.COCHES).filas.find(f => normPlate(f.v['Matrícula']) === matricula);
@@ -141,7 +140,7 @@ function crearPresupuesto_(trabajo) {
   if (!cliente) throw new Error(`La matrícula ${matricula} no tiene cliente en la pestaña Coches. Rellénalo allí y vuelve a intentarlo.`);
   sincronizarClientes_();
 
-  const lineas = lineasPresupuesto({ piezas, albaranesSinPiezas: sinPiezas, margen: cfg_('MARGEN_PIEZAS'), precioHora: cfg_('PRECIO_HORA'), iva });
+  const lineas = lineasPresupuesto({ piezas, albaranesSinPiezas: sinPiezas, precioHora: cfg_('PRECIO_HORA'), iva });
   const docs = leerTabla_(HOJA.PRES), hoy = hoyISO_();
   const num = siguienteNumeroDoc(cfg_('SERIE_PRESUPUESTOS') || 'P', hoy.slice(0, 4), docs.filas.map(f => f.v['Nº']));
   const fila = docs.libre;
@@ -161,8 +160,8 @@ function formulasTotales_(r) {
 
 function escribirLineas_(num, lineas) {
   const tab = leerTabla_(HOJA.LDOC);
-  agregarFilas_(tab, lineas.map(l => ({ 'Nº documento': num, 'Tipo': l.tipo, 'Concepto': l.concepto, 'Referencia': l.referencia,
-    'Cantidad': l.cantidad, 'Precio': l.precio, 'Dto': l.dto === '' ? '' : fraccionDto(l.dto), 'ID pieza': l.idPieza == null ? '' : l.idPieza })));
+  agregarFilas_(tab, lineas.map(l => ({ 'Nº documento': num, 'Concepto': l.concepto, 'Cantidad': l.cantidad, 'Precio original': l.precioOriginal,
+    'Mi descuento': l.dtoMio === '' || l.dtoMio == null ? '' : fraccionDto(l.dtoMio), 'Precio cliente': l.precioCliente })));
 }
 
 // ---------------------------------------------------------------- Leer un documento
@@ -175,7 +174,7 @@ function leerDocumento_(num) {
   if (!f) throw new Error(`No existe el documento ${num} en «${HOJA.PRES}» ni en «${HOJA.FACTS}».`);
   const tabL = leerTabla_(HOJA.LDOC);
   const lineas = tabL.filas.filter(x => String(x.v['Nº documento']).trim() === clave).map(x => ({ fila: x.fila,
-    tipo: x.v['Tipo'], concepto: x.v['Concepto'], referencia: x.v['Referencia'], cantidad: x.v['Cantidad'], precio: x.v['Precio'], dto: x.v['Dto'], idPieza: x.v['ID pieza'] }));
+    concepto: x.v['Concepto'], cantidad: x.v['Cantidad'], precioOriginal: x.v['Precio original'], dtoMio: x.v['Mi descuento'], precioCliente: x.v['Precio cliente'] }));
   return { docs, fila: f.fila, v: f.v, esFact: docs.nombre === HOJA.FACTS, tabL, lineas };
 }
 
@@ -363,7 +362,7 @@ function mostrarLineas_(num) {
   const primera = tab.filas.find(x => String(x.v['Nº documento']).trim() === num);
   sh.showSheet();
   sh.activate();
-  sh.getRange(primera ? primera.fila : tab.libre, tab.map[primera ? 'Precio' : 'Nº documento']).activate();
+  sh.getRange(primera ? primera.fila : tab.libre, tab.map[primera ? 'Precio cliente' : 'Nº documento']).activate();
 }
 
 /** «Líneas documento» sólo se ve al editar un documento: se oculta al abrir la hoja y al volver a Presupuestos o Facturas. */
@@ -383,14 +382,22 @@ function documentoFiltrado_(tab) {
 
 /**
  * Línea escrita a mano en «Líneas documento»: si le falta el Nº documento y la pestaña está filtrada por un presupuesto,
- * se le pone el de ese presupuesto (si no, al quitar el filtro quedaría suelta). Después, sus fórmulas.
+ * se le pone el de ese presupuesto (si no, al quitar el filtro quedaría suelta). Si tiene precio original y no precio
+ * cliente, éste se rellena con el original + IVA. Después, sus fórmulas.
  */
 function editarLineasDocumento_(r0, n, c0, nc) {
-  const tab = leerTabla_(HOJA.LDOC), num = documentoFiltrado_(tab);
-  const sueltas = tab.filas.filter(f => f.fila >= r0 && f.fila < r0 + n && !String(f.v['Nº documento']).trim());
+  const tab = leerTabla_(HOJA.LDOC), num = documentoFiltrado_(tab), iva = cfgNum_('IVA');
+  const editadas = tab.filas.filter(f => f.fila >= r0 && f.fila < r0 + n);
+  const sueltas = editadas.filter(f => !String(f.v['Nº documento']).trim());
   if (num && sueltas.length && leerTabla_(HOJA.PRES).filas.some(f => String(f.v['Nº']).trim() === num)) {
     sueltas.forEach(f => { sinFiltroSiOculta_(tab.sh, f.fila); tab.sh.getRange(f.fila, tab.map['Nº documento']).setValue(num); f.v['Nº documento'] = num; });
   }
+  editadas.forEach(f => {
+    const original = parseNumber(f.v['Precio original']);
+    if (f.v['Precio cliente'] !== '' || !Number.isFinite(original)) return;
+    sinFiltroSiOculta_(tab.sh, f.fila);
+    tab.sh.getRange(f.fila, tab.map['Precio cliente']).setValue(round2(original * (1 + iva)));
+  });
   editarConFormulas_(HOJA.LDOC, r0, n, c0, nc);
 }
 

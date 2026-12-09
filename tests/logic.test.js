@@ -110,6 +110,13 @@ test('completarTotal: solicitud RM con "Total Sin Iva" → total = base + IVA, s
   assert.ok(!L.validarAlbaran(c).warnings.some(w => /Sin total/.test(w)));
 });
 
+test('lineasNuevas: las líneas de la versión ampliada que no están ya entre las piezas guardadas', () => {
+  const guardadas = [{ ref: 'BOSCH F026', desc: 'FILTRO', importe: 5.51 }, { ref: '', desc: 'ACEITE', importe: 10 }];
+  const lineas = [{ referencia: 'BOSCHF026', descripcion: 'FILTRO', importe: 5.51 }, { referencia: '', descripcion: 'ACEITE', importe: 10 },
+    { referencia: 'BOSCHF026', descripcion: 'FILTRO', importe: 5.51 }, { referencia: 'DAYCO6PK', descripcion: 'CORREA', importe: 10.46 }];
+  assert.deepEqual(L.lineasNuevas(guardadas, lineas).map(l => l.referencia), ['BOSCHF026', 'DAYCO6PK'], 'cada pieza guardada cubre una sola línea');
+});
+
 test('hojaQueFalta: sólo completa con el aviso de sin total, total impreso y cuentas exactas', () => {
   const hoja2 = { total: 257.65, lineas: [{ importe: 26 }] };
   const casos = [

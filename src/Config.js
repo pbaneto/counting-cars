@@ -13,7 +13,7 @@ const TZ = 'Europe/Madrid';
  *  - MENOR: sólo diseño (formato, colores, fórmulas, paneles): la hoja lo reaplica sola.
  *  - PARCHE: arreglo de código que no toca la hoja.
  */
-const VERSION = '15.0.1';
+const VERSION = '16.0.0';
 
 const HOJA = {
   ALB: 'Albaranes', TRAB: 'Trabajos', PIEZAS: 'Piezas', ABONOS: 'Abonos', CUADRE: 'Cuadre RM', COCHES: 'Coches', RESUMEN: 'Resumen',
@@ -81,8 +81,11 @@ const ESQUEMA = {
   },
   'Líneas documento': {
     filaCabecera: 3,  // filas 1-2: totales del documento que se está editando (ver panelTotalesDocumento_)
-    cabeceras: ['Nº documento', 'Tipo', 'Concepto', 'Referencia', 'Cantidad', 'Precio', 'Dto', 'Importe', 'IVA', 'ID pieza'],
-    entradas: ['Nº documento', 'Tipo', 'Concepto', 'Referencia', 'Cantidad', 'Precio', 'Dto', 'ID pieza'],
+    // Precios por unidad. Lo que paga el cliente es «Precio cliente» (con IVA): se rellena con el precio original + IVA
+    // y se cambia a mano. El resto (precio original, mi descuento, mi precio) es para ver el margen; no sale en el PDF.
+    cabeceras: ['Nº documento', 'Concepto', 'Cantidad', 'Precio original', 'Precio original + IVA', 'Mi descuento', 'Mi precio', 'Mi precio + IVA',
+      'Precio cliente', 'Importe', 'IVA'],
+    entradas: ['Nº documento', 'Concepto', 'Cantidad', 'Precio original', 'Mi descuento', 'Precio cliente'],
     filasFormato: 3000,
   },
   'Facturas RM': {
@@ -130,7 +133,6 @@ const CONFIG_DEFECTO = [
   ['CARPETA_PRESUPUESTOS', '', 'ID de la carpeta Taller/Presupuestos de Drive (se busca o se crea sola). Dentro, una carpeta por año'],
   ['SERIE_FACTURAS', 'F', 'Serie de las facturas: F → F-2026-0001. Debe ser distinta de la de cualquier factura emitida antes por otro programa'],
   ['SERIE_PRESUPUESTOS', 'P', 'Serie de los presupuestos: P → P-2026-0001'],
-  ['MARGEN_PIEZAS', '', 'Precio de las piezas en presupuestos. Vacío = PVP de tarifa (Precio base). Un número (0,30) = coste sin IVA + ese margen'],
   ['PRECIO_HORA', 0, 'Precio sin IVA de la línea de mano de obra que se añade a cada presupuesto (luego se cambia a mano)'],
   ['TALLER_NOMBRE', '', 'Nombre o razón social del taller (sale en los PDF)'],
   ['TALLER_NIF', '', 'NIF del taller'],
