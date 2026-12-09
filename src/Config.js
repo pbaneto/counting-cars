@@ -13,7 +13,7 @@ const TZ = 'Europe/Madrid';
  *  - MENOR: sólo diseño (formato, colores, fórmulas, paneles): la hoja lo reaplica sola.
  *  - PARCHE: arreglo de código que no toca la hoja.
  */
-const VERSION = '23.2.1';
+const VERSION = '23.3.0';
 
 const HOJA = {
   ALB: 'Albaranes', TRAB: 'Trabajos', PIEZAS: 'Piezas', ABONOS: 'Abonos', CUADRE: 'Cuadre RM', COCHES: 'Coches', RESUMEN: 'Resumen',
@@ -44,10 +44,10 @@ const ESQUEMA = {
     // ID: número fijo de cada pieza, lo pone el script (ver idsPiezas_). No cuenta como dato: una fila vaciada a mano que
     // conserve su ID es una fila vacía.
     cabeceras: ['Reembolso', 'Matrícula', 'Nº albarán', 'Referencia pieza', 'Descripción', 'Marca', 'Cantidad', 'Precio base', 'Dto',
-      'Precio descontado sin IVA', 'Precio descontado con IVA', 'Fecha reembolso', 'Abonada a mano', 'Proveedor', 'Origen', 'Avisos', 'ID'],
-    // Matrícula, Proveedor y Precio descontado con IVA: valores que pone sincronizarPiezas_ (del albarán y del sin IVA); en
+      'Precio descontado sin IVA', 'Precio descontado con IVA', 'Precio unitario con IVA', 'Fecha reembolso', 'Abonada a mano', 'Proveedor', 'Origen', 'Avisos', 'ID'],
+    // Matrícula, Proveedor, Precio descontado con IVA y Precio unitario con IVA: valores que pone sincronizarPiezas_; en
     // blanco porque en una pieza comprada fuera de RM se escriben a mano (y crean su albarán, ver albaranDePiezas_).
-    entradas: ['Reembolso', 'Matrícula', 'Nº albarán', 'Referencia pieza', 'Descripción', 'Marca', 'Cantidad', 'Precio base', 'Dto', 'Precio descontado con IVA', 'Proveedor',
+    entradas: ['Reembolso', 'Matrícula', 'Nº albarán', 'Referencia pieza', 'Descripción', 'Marca', 'Cantidad', 'Precio base', 'Dto', 'Precio descontado con IVA', 'Precio unitario con IVA', 'Proveedor',
       'Precio descontado sin IVA', 'Fecha reembolso', 'Abonada a mano', 'Origen'],
     casillas: ['Reembolso'],
     filasFormato: 4000,

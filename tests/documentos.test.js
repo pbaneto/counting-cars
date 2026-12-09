@@ -373,6 +373,14 @@ test('pieza comprada fuera de RM escrita en Piezas: crea su albarán (Otros, M-0
   assert.equal(sh.valor(r3, m['Precio descontado sin IVA']), 10, 'lo escrito (o pegado, con €) a mano manda');
   assert.ok(Math.abs(sh.valor(r3, m['Precio base']) - 10 / 4 / 0.75) < 1e-9, 'precio base sin IVA por unidad, antes del Dto');
   assert.equal(sh.valor(r3, m['Precio descontado con IVA']), 12.1, 'queda como número');
+  // Precio unitario con IVA: rellena el con IVA de la línea, el sin IVA y el precio base; la cantidad lo multiplica
+  const r4 = r2 + 6;
+  escribir(r4, { 'Nº albarán': 'M-0001', 'Descripción': 'Tapacubos', 'Cantidad': 4, 'Precio unitario con IVA': 12.1 });
+  assert.equal(sh.valor(r4, m['Precio descontado con IVA']), 48.4);
+  assert.ok(Math.abs(sh.valor(r4, m['Precio descontado sin IVA']) - 40) < 1e-9 && Math.abs(sh.valor(r4, m['Precio base']) - 10) < 1e-9);
+  escribir(r4, { 'Cantidad': 2 });
+  assert.deepEqual([sh.valor(r4, m['Precio descontado con IVA']), sh.valor(r4, m['Precio unitario con IVA'])], [24.2, 12.1], 'otra cantidad: mismo precio por unidad');
+  assert.equal(sh.valor(r1, m['Precio unitario con IVA']), 100, 'ruedas: 400 € entre 4');
   // Presupuesto del trabajo: las piezas con su nombre y su precio por unidad sin IVA
   const num = e.run(`crearPresupuesto_('0FGJ-1')`);
   const ls = filas(e, LD).filter(l => l['Nº documento'] === num);

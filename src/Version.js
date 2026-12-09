@@ -19,9 +19,20 @@ const PROP_DISENO_PENDIENTE_ = 'DISENO_PENDIENTE';
  */
 const MIGRACIONES = {
   // Piezas: Matrícula, Proveedor y Precio descontado con IVA dejan de ser fórmulas (no se podía escribir en ellas) y pasan
-  // a valores que pone sincronizarPiezas_. La 23.0.0 hacía lo mismo sin Proveedor: las dos hacen lo de la 23.2.0.
-  '23.0.0': () => MIGRACIONES['23.2.0'](),
-  '23.2.0': () => {
+  // a valores que pone sincronizarPiezas_; entra Precio unitario con IVA detrás de Precio descontado con IVA. La 23.0.0
+  // y la 23.2.0 hacían parte de esto: las tres hacen lo de la 23.3.0 (que no repite nada si ya está hecho).
+  '23.0.0': () => MIGRACIONES['23.3.0'](),
+  '23.2.0': () => MIGRACIONES['23.3.0'](),
+  '23.3.0': () => {
+    const sh = hoja_(HOJA.PIEZAS);
+    const cab = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), 1)).getValues()[0].map(x => String(x).trim());
+    if (cab.indexOf('Precio unitario con IVA') < 0) {
+      const k = cab.indexOf('Precio descontado con IVA') + 1;
+      sinFiltro_(sh);
+      sh.insertColumnBefore(k + 1);
+      sh.getRange(1, k + 1).setValue('Precio unitario con IVA');
+      delete _letras[HOJA.PIEZAS];
+    }
     const tabP = leerTabla_(HOJA.PIEZAS);
     if (!tabP.filas.length) return;
     const n = tabP.filas[tabP.filas.length - 1].fila - tabP.fc;

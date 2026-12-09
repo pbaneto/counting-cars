@@ -432,6 +432,7 @@ function formatoPiezas_() {
   colFmt_(sh, 'Dto', n, { fmt: FMT.pct, ancho: 100 });
   colFmt_(sh, 'Precio descontado sin IVA', n, { fmt: FMT.euro, ancho: 130 });
   colFmt_(sh, 'Precio descontado con IVA', n, { fmt: FMT.euro, blanco: true, ancho: 130 });
+  colFmt_(sh, 'Precio unitario con IVA', n, { fmt: FMT.euro, blanco: true, ancho: 130 });
   colFmt_(sh, 'Fecha reembolso', n, { fmt: FMT.fecha, ancho: 110 });
   colFmt_(sh, 'Abonada a mano', n, { fmt: FMT.fecha, validacion: fechaValidacion_(), ancho: 110 });
   colFmt_(sh, 'Proveedor', n, { blanco: true, validacion: listaValidacion_(['RM', 'Otros']), ancho: 85 });

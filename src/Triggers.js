@@ -234,25 +234,14 @@ function editarPiezas_(r0, n, c0, nc) {
     const g = h => vals[tab.map[h] - 1];
     const set = (h, v) => { sinFiltro_(tab.sh); tab.sh.getRange(r, tab.map[h]).setValue(v); vals[tab.map[h] - 1] = v; if (fila) fila.v[h] = v; };
     // Pieza comprada fuera de RM: se escriben la matrícula y el precio con IVA, y el albarán se crea solo (albaranDePiezas_).
-    const escrita = h => (tocada_(tab, h, c0, nc) ? g(h) : '');
-    const matEscrita = normPlate(escrita('Matrícula')), conIva = parseNumber(escrita('Precio descontado con IVA'));
+    const matEscrita = normPlate(tocada_(tab, 'Matrícula', c0, nc) ? g('Matrícula') : '');
     if (filaConDatos_(vals)) avisarColumnaAutomatica_(tab, asegurarFila_(tab, r, formulasFila), c0, nc);
-    // Precio con IVA escrito (o pegado): se le quita el IVA para el sin IVA de la línea y el precio base por unidad. Sin
-    // redondear: así el con IVA que calcula sincronizarPiezas_ es lo escrito.
-    if (Number.isFinite(conIva) && (!tocada_(tab, 'Precio descontado sin IVA', c0, nc) || g('Precio descontado sin IVA') === '')) {
-      const sin = conIva / (1 + cfgNum_('IVA'));
-      set('Precio descontado sin IVA', sin);
-      if (!tocada_(tab, 'Precio base', c0, nc) || g('Precio base') === '') {
-        const cant = parseNumber(g('Cantidad')) > 0 ? parseNumber(g('Cantidad')) : 1, dto = g('Dto') === '' ? 0 : fraccionDto(g('Dto'));
-        if (dto < 1) set('Precio base', sin / cant / (1 - dto));
-      }
-    }
-    // Precio base, cantidad o descuento cambiados (sin escribir a la vez el precio descontado): se recalcula el de la línea.
-    const base = parseNumber(g('Precio base'));
-    if (['Precio base', 'Cantidad', 'Dto'].some(h => tocada_(tab, h, c0, nc)) && Number.isFinite(base) &&
-      !tocada_(tab, 'Precio descontado sin IVA', c0, nc) && !tocada_(tab, 'Precio descontado con IVA', c0, nc)) {
-      const cant = parseNumber(g('Cantidad')) > 0 ? parseNumber(g('Cantidad')) : 1, dto = g('Dto') === '' ? 0 : fraccionDto(g('Dto'));
-      set('Precio descontado sin IVA', round2(base * cant * (1 - (Number.isFinite(dto) ? dto : 0))));
+    const v = {};
+    Object.keys(tab.map).forEach(h => { v[h] = g(h); });
+    const precios = preciosPieza(v, Object.keys(tab.map).filter(h => tocada_(tab, h, c0, nc)), cfgNum_('IVA'));
+    if (precios) {
+      if (precios.sin !== parseNumber(g('Precio descontado sin IVA'))) set('Precio descontado sin IVA', precios.sin);
+      if (precios.base !== undefined && precios.base !== parseNumber(g('Precio base'))) set('Precio base', precios.base);
     }
     let num = normAlbaran(g('Nº albarán'));
     if (matEscrita && !num) { num = siguienteAlbaranManual_(); set('Nº albarán', num); }
