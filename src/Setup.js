@@ -426,6 +426,7 @@ function panelResumenTrabajos_(sh, n, l, fc) {
 
 function formatoPiezas_() {
   const sh = hoja_(HOJA.PIEZAS), n = ESQUEMA['Piezas'].filasFormato, l = letras_(HOJA.PIEZAS);
+  colFmt_(sh, 'Mes', n, { gris: true, ancho: 60 });
   colFmt_(sh, 'Reembolso', n, { ancho: 85 });
   colFmt_(sh, 'Matrícula', n, { blanco: true, ancho: 100 });
   colFmt_(sh, 'Nº albarán', n, { fmt: FMT.texto, ancho: 95 });

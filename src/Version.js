@@ -18,65 +18,23 @@ const PROP_DISENO_PENDIENTE_ = 'DISENO_PENDIENTE';
  * versión guardada en la hoja impide que vuelva a hacer falta.
  */
 const MIGRACIONES = {
-  // Piezas: «Precio descontado sin/con IVA» pasan a «Precio sin/con IVA»; Precio unitario con IVA, detrás de Cantidad;
-  // Precio base, Dto y Fecha reembolso, ocultas al final. Líneas documento: fuera Precio original (+ IVA); Mi precio pasa
-  // de por unidad a la línea entera; Nº documento, oculta. Presupuestos: IDs incluidos (lo que ya se ha puesto en cada uno).
-  '24.0.0': () => {
-    renombrarCabeceras_(HOJA.PIEZAS, { 'Precio descontado sin IVA': 'Precio sin IVA', 'Precio descontado con IVA': 'Precio con IVA' });
+  // Piezas: columna Mes al principio (de la fecha del albarán); Origen y Abonada a mano pasan a las ocultas del final.
+  '25.0.0': () => {
+    const sh = hoja_(HOJA.PIEZAS);
+    if (String(sh.getRange(1, 1).getValue()).trim() !== 'Mes') {
+      sinFiltro_(sh);
+      sh.insertColumnBefore(1);
+      sh.getRange(1, 1).setValue('Mes');
+    }
     reordenarColumnas_(HOJA.PIEZAS);
     _letras = {};
-    lineasDocumento24_();
-    reordenarColumnas_(HOJA.LDOC);
-    _letras = {};
-    presupuestos24_();
-    albaranesManuales24_();
+    sincronizarPiezas_();
+    formulasAlbaranesManuales_();
   },
 };
 
-function renombrarCabeceras_(nombre, cambios) {
-  const sh = hoja_(nombre), fc = ESQUEMA[nombre].filaCabecera || 1;
-  const cab = sh.getRange(fc, 1, 1, sh.getLastColumn()).getValues()[0];
-  cab.forEach((h, i) => { if (cambios[String(h).trim()]) sh.getRange(fc, i + 1).setValue(cambios[String(h).trim()]); });
-}
-
-/** Mientras siga «Precio original»: Mi precio × Cantidad (ahora es de la línea) y fuera las dos columnas de precio original. */
-function lineasDocumento24_() {
-  const sh = hoja_(HOJA.LDOC), fc = ESQUEMA['Líneas documento'].filaCabecera;
-  sinFiltro_(sh);
-  sh.getRange(1, 1, fc - 1, sh.getMaxColumns()).breakApart().clearContent();  // el panel: aplicarDiseno_ lo rehace
-  const cab = sh.getRange(fc, 1, 1, sh.getLastColumn()).getValues()[0].map(x => String(x).trim());
-  if (cab.indexOf('Precio original') < 0) return;
-  const n = sh.getLastRow() - fc, cCant = cab.indexOf('Cantidad') + 1, cMio = cab.indexOf('Mi precio') + 1;
-  if (n > 0) {
-    const cant = sh.getRange(fc + 1, cCant, n, 1).getValues(), rMio = sh.getRange(fc + 1, cMio, n, 1), mio = rMio.getValues();
-    rMio.setValues(mio.map((x, i) => {
-      const m = parseNumber(x[0]), c = parseNumber(cant[i][0]);
-      return [x[0] === '' || !Number.isFinite(m) ? x[0] : round2(m * (c > 0 ? c : 1))];
-    }));
-  }
-  ['Precio original + IVA', 'Precio original'].map(h => cab.indexOf(h) + 1).filter(c => c > 0).sort((a, b) => b - a).forEach(c => sh.deleteColumn(c));
-}
-
-/**
- * IDs incluidos de cada presupuesto sin facturar: lo que tiene su trabajo hoy y lo que ya está en sus líneas (los
- * presupuestos de antes no lo apuntaban: así no se vuelve a añadir nada). Y sus totales, con las columnas nuevas.
- */
-function presupuestos24_() {
-  const sh = hoja_(HOJA.PRES), k = ESQUEMA['Presupuestos'].cabeceras.indexOf('IDs incluidos') + 1;
-  if (String(sh.getRange(1, k).getValue()).trim() !== 'IDs incluidos') sh.getRange(1, k).setValue('IDs incluidos');
-  const pres = leerTabla_(HOJA.PRES), lineas = leerTabla_(HOJA.LDOC).filas;
-  pres.filas.forEach(f => {
-    const num = String(f.v['Nº']).trim(), trabajo = String(f.v['Nº trabajo'] || '').trim(), cambios = formulasTotales_(f.fila);
-    if (f.v['Estado'] !== 'Facturado' && trabajo && !String(f.v['IDs incluidos'] || '').trim()) {
-      const guardados = lineas.filter(x => String(x.v['Nº documento']).trim() === num).map(x => x.v['ID pieza']);
-      cambios['IDs incluidos'] = textoDeIds(guardados.concat(lineasDeTrabajo_(trabajo).map(l => l.id)));
-    }
-    actualizarFila_(pres, f.fila, cambios);
-  });
-}
-
-/** Precio con IVA de los albaranes creados desde Piezas: la fórmula, con las columnas nuevas de Piezas. */
-function albaranesManuales24_() {
+/** Precio con IVA de los albaranes creados desde Piezas: la fórmula, con las columnas de Piezas de ahora. */
+function formulasAlbaranesManuales_() {
   const alb = leerTabla_(HOJA.ALB), c = alb.map['Precio con IVA'];
   alb.filas.forEach(f => {
     const num = normAlbaran(f.v['Nº albarán']);

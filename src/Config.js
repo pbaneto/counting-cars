@@ -13,7 +13,7 @@ const TZ = 'Europe/Madrid';
  *  - MENOR: sólo diseño (formato, colores, fórmulas, paneles): la hoja lo reaplica sola.
  *  - PARCHE: arreglo de código que no toca la hoja.
  */
-const VERSION = '24.2.0';
+const VERSION = '25.0.0';
 
 const HOJA = {
   ALB: 'Albaranes', TRAB: 'Trabajos', PIEZAS: 'Piezas', ABONOS: 'Abonos', CUADRE: 'Cuadre RM', COCHES: 'Coches', RESUMEN: 'Resumen',
@@ -44,13 +44,14 @@ const ESQUEMA = {
     // ID: número fijo de cada pieza, lo pone el script (ver idsPiezas_). No cuenta como dato: una fila vaciada a mano que
     // conserve su ID es una fila vacía.
     // Precios: lo que me cuesta la pieza, con el descuento ya aplicado. Precio sin IVA y Precio con IVA son de la línea
-    // entera (cantidad incluida). Precio base (PVP por unidad, sin IVA) y Dto se guardan ocultos: el PVP es el precio
-    // cliente por defecto del presupuesto. Fecha reembolso, oculta: la usa Abonos (Fecha solicitud, días pendiente).
-    cabeceras: ['Reembolso', 'Matrícula', 'Nº albarán', 'Referencia pieza', 'Descripción', 'Marca', 'Cantidad', 'Precio unitario con IVA',
-      'Precio sin IVA', 'Precio con IVA', 'Abonada a mano', 'Proveedor', 'Origen', 'Avisos', 'Precio base', 'Dto', 'Fecha reembolso', 'ID'],
-    visibles: 14,
-    entradas: ['Reembolso', 'Matrícula', 'Nº albarán', 'Referencia pieza', 'Descripción', 'Marca', 'Cantidad', 'Precio unitario con IVA',
-      'Precio sin IVA', 'Precio con IVA', 'Abonada a mano', 'Proveedor', 'Origen', 'Precio base', 'Dto', 'Fecha reembolso'],
+    // entera (cantidad incluida). Mes: el de la fecha de su albarán (lo pone sincronizarPiezas_), para filtrar.
+    // Ocultas al final: Origen, Abonada a mano, Precio base (PVP por unidad, sin IVA: el precio cliente por defecto del
+    // presupuesto), Dto, Fecha reembolso (la usa Abonos) e ID.
+    cabeceras: ['Mes', 'Reembolso', 'Matrícula', 'Nº albarán', 'Referencia pieza', 'Descripción', 'Marca', 'Cantidad', 'Precio unitario con IVA',
+      'Precio sin IVA', 'Precio con IVA', 'Proveedor', 'Avisos', 'Origen', 'Abonada a mano', 'Precio base', 'Dto', 'Fecha reembolso', 'ID'],
+    visibles: 13,
+    entradas: ['Mes', 'Reembolso', 'Matrícula', 'Nº albarán', 'Referencia pieza', 'Descripción', 'Marca', 'Cantidad', 'Precio unitario con IVA',
+      'Precio sin IVA', 'Precio con IVA', 'Proveedor', 'Origen', 'Abonada a mano', 'Precio base', 'Dto', 'Fecha reembolso'],
     casillas: ['Reembolso'],
     filasFormato: 4000,
   },

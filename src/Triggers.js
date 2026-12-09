@@ -162,6 +162,7 @@ function editarAlbaranes_(r0, n, c0, nc) {
     else if (!tabCoches_().filas.some(f => normPlate(f.v['Matrícula']) === plate)) toast_(`La matrícula ${plate} no está en la pestaña Coches.`, '⚠ Matrícula desconocida', 8);
   }
   if (tocaAbonos) { sincronizarPiezas_(); SpreadsheetApp.flush(); actualizarInformeAbonos_(); }
+  else if (tocada_(tab, 'Fecha albarán', c0, nc)) sincronizarPiezas_();  // el Mes de sus piezas
 }
 
 function editarTrabajos_(r0, n, c0, nc) {
