@@ -311,6 +311,7 @@ function crearEntorno(opts = {}) {
   const mkFile = (id, nombre, mime, carpetaId) => {
     const file = { id, nombre, carpeta: carpetaId, getId: () => id, getName: () => nombre, getMimeType: () => mime,
       getBlob: () => ({ getContentType: () => mime, getBytes: () => Object.assign([1, 2, 3], { nombre }) }),
+      isTrashed: () => !!file.papelera,
       setTrashed(v) { file.papelera = v; if (v) carpetas[file.carpeta].ficheros = carpetas[file.carpeta].ficheros.filter(x => x !== file); },
       moveTo(dest) { carpetas[file.carpeta].ficheros = carpetas[file.carpeta].ficheros.filter(x => x !== file); dest.ficheros.push(file); file.carpeta = dest.id; } };
     archivos[id] = file; carpetas[carpetaId].ficheros.push(file); return file;
@@ -326,6 +327,7 @@ function crearEntorno(opts = {}) {
         setLinkUrl(a, b, c) { if (c === undefined) v.url = a; else v.enlaces.push({ texto: v.texto.slice(a, b), url: c }); return v; }, build() { return v; } }; return v; },
       ProtectionType: { RANGE: 'RANGE' }, InterpolationType: { NUMBER: 'NUMBER' }, BorderStyle: { SOLID_MEDIUM: 'SOLID_MEDIUM' }, CopyPasteType: { PASTE_FORMAT: 'F', PASTE_DATA_VALIDATION: 'V' }, Dimension: { ROWS: 'ROWS', COLUMNS: 'COLUMNS' }, getUi: () => ({ alert: (a, b) => { log.alerts.push([a, b]); return log.respuestaAlert || 'OK'; }, showModalDialog: (h, t) => { if (log.sinPermisoDialogos) throw new Error('No tienes permiso para llamar a Ui.showModalDialog. Permisos necesarios: https://www.googleapis.com/auth/script.container.ui'); log.dialogos.push([t, h.contenido]); }, createMenu: chain,
         prompt: () => ({ getSelectedButton: () => (log.respuestaPrompt ? 'OK' : 'CANCEL'), getResponseText: () => log.respuestaPrompt || '' }), ButtonSet: { OK: 1, OK_CANCEL: 2 }, Button: { OK: 'OK' } }) },
+    Drive: { Files: { update: (meta, id, blob) => { const f = archivos[id]; f.contenido = blob.contenido; f.nombre = meta.name; f.versiones = (f.versiones || 1) + 1; return f; } } },
     DriveApp: { getFolderById: id => { if (!carpetas[id]) throw new Error('carpeta inexistente ' + id); return carpetas[id]; },
       getFileById: id => archivos[id], getRootFolder: () => carpetas.PADRE,
       getFoldersByName: n => { const l = Object.values(carpetas).filter(x => x.nombre === n); let i = 0; return { hasNext: () => i < l.length, next: () => l[i++] }; } },

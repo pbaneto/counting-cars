@@ -279,16 +279,14 @@ function generarPdfDocumento_(num, d) {
   const html = htmlDocumento({ tipo, num, fecha, presupuesto: esFact ? v['Presupuesto'] : '', taller, cliente: cli, matricula: v['Matrícula'], coche: coche ? coche.v['Coche'] : '',
     lineas: d.lineas, totales: tot, ivaPct: iva });
   crono.paso('leer datos');
-  const carpeta = carpetaDocumentos_(esFact ? 'CARPETA_FACTURAS' : 'CARPETA_PRESUPUESTOS', esFact ? 'Facturas' : 'Presupuestos', fecha.slice(0, 4));
-  crono.paso('carpeta');
   const nombre = `${num} ${cli.nombre} ${v['Matrícula'] || ''}`.replace(/[^\p{L}\p{N} ._-]/gu, '').replace(/\s+/g, ' ').trim() + '.pdf';
   const blob = Utilities.newBlob(html, 'text/html', 'doc.html').getAs('application/pdf').setName(nombre);
   crono.paso('convertir a PDF');
-  const archivo = carpeta.carpeta.createFile(blob), url = urlPdf_(archivo.getId());
+  const tipoCarpeta = esFact ? 'Facturas' : 'Presupuestos', ruta = `Taller/${tipoCarpeta}/${fecha.slice(0, 4)}`;
+  const id = sobrescribirPdf_(idDeEnlace_(v['Enlace PDF']), nombre, blob, num) ||
+    carpetaDocumentos_(esFact ? 'CARPETA_FACTURAS' : 'CARPETA_PRESUPUESTOS', tipoCarpeta, fecha.slice(0, 4)).carpeta.createFile(blob).getId();
+  const url = urlPdf_(id);
   crono.paso('guardar en Drive');
-  const viejo = idDeEnlace_(v['Enlace PDF']);
-  if (viejo) { try { DriveApp.getFileById(viejo).setTrashed(true); } catch (e) { log_('AVISO', 'generarPdf', num, `No se ha podido mandar a la papelera el PDF anterior: ${e.message}`); } }
-  crono.paso('papelera');
   const avisos = avisosDocumento({ tipo, nif: cli.nif, direccion: cli.direccion, total: tot.total }, taller);
   const cambios = { 'Enlace PDF': url, 'Ver PDF': loc_(`=HYPERLINK("${url}","Ver PDF")`), 'Avisos': avisos.length ? '⚠ ' + avisos.join('; ') : '' };
   if (!esFact && v['Estado'] === 'Borrador') cambios['Estado'] = 'Emitido';
@@ -296,8 +294,28 @@ function generarPdfDocumento_(num, d) {
   const aviso = esFact || v['Estado'] !== 'Facturado' ? ponerTotalEnTrabajo_(v['Nº trabajo'], num, tot.total) : '';
   PropertiesService.getScriptProperties().deleteProperty(PROP_COPIA_LINEAS_);  // con el PDF hecho, ya no hay nada que deshacer
   crono.paso('apuntar');
-  log_('INFO', 'generarPdf', num, `PDF guardado en ${carpeta.ruta}/${nombre} (${crono.fin()})`);
-  return { url, ruta: carpeta.ruta, nombre, html, totales: tot, aviso, pos: { hoja: d.docs.nombre, fila: d.fila } };
+  log_('INFO', 'generarPdf', num, `PDF guardado en ${ruta}/${nombre} (${crono.fin()})`);
+  return { url, ruta, nombre, html, totales: tot, aviso, pos: { hoja: d.docs.nombre, fila: d.fila } };
+}
+
+/**
+ * Regenerar un PDF reemplaza el contenido del que ya había: mismo archivo, mismo enlace (el que tenga el cliente sigue
+ * valiendo) y nada a la papelera. Necesita el servicio avanzado Drive (appsscript.json). Devuelve su ID, o '' si no hay
+ * PDF anterior que siga en Drive o no se ha podido (entonces se crea uno nuevo y el anterior va a la papelera).
+ */
+function sobrescribirPdf_(id, nombre, blob, num) {
+  if (!id) return '';
+  let viejo;
+  try { viejo = DriveApp.getFileById(id); } catch (e) { return ''; }
+  if (!viejo || viejo.isTrashed()) return '';
+  try {
+    Drive.Files.update({ name: nombre }, id, blob);
+    return id;
+  } catch (e) {
+    log_('AVISO', 'generarPdf', num, `No se ha podido sobrescribir el PDF anterior (${e.message}): se crea otro y el anterior va a la papelera`);
+    try { viejo.setTrashed(true); } catch (e2) { /* ya no está */ }
+    return '';
+  }
 }
 
 /**

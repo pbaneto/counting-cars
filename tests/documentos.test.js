@@ -146,16 +146,24 @@ test('presupuesto: piezas no devueltas + mano de obra; PDF en Taller/Presupuesto
   assert.ok(filas(e, LD).some(l => l['Concepto'] === 'Recambios (albarán s/n, Otros)' && l['Precio cliente unitario'] === 50));
   e.run(`agregarFilas_(leerTabla_('Trabajos'), [{ 'Nº trabajo': '9ZZZ-1', 'Mes': 'nov', 'Quincena': 2, 'Matrícula': '9999ZZZ', 'Pagado': false }])`);
   assert.throws(() => e.run(`crearPresupuesto_('9ZZZ-1')`), /no tiene cliente/);
-  // PDF: usa la carpeta Taller que ya existe; regenerar manda el anterior a la papelera
+  // PDF: usa la carpeta Taller que ya existe; regenerar sobrescribe el mismo archivo (mismo enlace, nada a la papelera)
   const taller = e.carpetas.PADRE.createFolder('Taller');
   const r = e.run(`generarPdfDocumento_('${num}')`);
   assert.equal(r.ruta, `Taller/Presupuestos/${anio}`);
   assert.equal(Object.values(e.carpetas).filter(c => c.nombre === 'Taller').length, 1);
   assert.deepEqual(plano(r.totales), { base: 250.45, iva: 52.6, total: 303.05 });
   assert.equal(doc(e, num)['Estado'], 'Emitido');
+  const enlace = doc(e, num)['Enlace PDF'];
+  e.ss.getSheetByName(LD).put(4, 4, 40);
   e.run(`generarPdfDocumento_('${num}')`);
   const pdfs = Object.values(e.archivos).filter(a => a.nombre && a.nombre.startsWith(num));
-  assert.deepEqual(pdfs.map(a => !!a.papelera), [true, false]);
+  assert.deepEqual(pdfs.map(a => [!!a.papelera, a.versiones]), [[false, 2]], 'un solo archivo, sobrescrito');
+  assert.equal(doc(e, num)['Enlace PDF'], enlace, 'mismo enlace');
+  assert.match(pdfs[0].contenido, /40,00 €/, 'con lo nuevo');
+  // Si el PDF anterior se ha borrado de Drive, se crea otro
+  pdfs[0].setTrashed(true);
+  e.run(`generarPdfDocumento_('${num}')`);
+  assert.notEqual(doc(e, num)['Enlace PDF'], enlace);
   assert.ok(taller.subcarpetas.find(c => c.nombre === 'Presupuestos').subcarpetas.find(c => c.nombre === anio).ficheros.length === 1);
 });
 
