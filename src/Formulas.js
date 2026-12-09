@@ -72,10 +72,6 @@ const FORMULAS = {
   },
 
   'Piezas': {
-    'Proveedor': r => {
-      const p = letras_(HOJA.PIEZAS), a = letras_(HOJA.ALB);
-      return `=IF(${p['Nº albarán']}${r}="","",IFERROR(INDEX(Albaranes!$${a['Proveedor']}:$${a['Proveedor']},MATCH(${p['Nº albarán']}${r},Albaranes!$${a['Nº albarán']}:$${a['Nº albarán']},0)),""))`;
-    },
     'Avisos': r => {
       const p = letras_(HOJA.PIEZAS), a = letras_(HOJA.ALB);
       const A = `${p['Reembolso']}${r}`, C = `${p['Nº albarán']}${r}`, J = `${p['Precio descontado sin IVA']}${r}`;

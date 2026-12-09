@@ -328,6 +328,7 @@ test('pieza comprada fuera de RM escrita en Piezas: crea su albarán (Otros, M-0
   assert.deepEqual([sh.valor(r1, m['Precio descontado con IVA']), sh.valor(r1, m['Matrícula'])], [400, '2500FGJ'], 'columnas normales: se queda lo escrito');
   assert.ok(!sh.cell(r1, m['Matrícula']).f && !sh.cell(r1, m['Precio descontado con IVA']).f);
   assert.ok(!e.log.toasts.some(t => /se rellena sola/.test(t)), 'sin el aviso de columna automática');
+  assert.equal(sh.valor(r1, m['Proveedor']), 'Otros', 'pieza a mano: Otros por defecto');
   const alb = filas(e, 'Albaranes').find(a => a['Nº albarán'] === 'M-0001');
   assert.ok(alb, 'albarán creado');
   assert.deepEqual([alb['Proveedor'], alb['Matrícula'], alb['Nº trabajo']], ['Otros', '2500FGJ', '0FGJ-1'], 'trabajo del coche, como un albarán a mano');
@@ -352,6 +353,15 @@ test('pieza comprada fuera de RM escrita en Piezas: crea su albarán (Otros, M-0
   escribir(r2 + 3, { 'Nº albarán': rm['Nº albarán'], 'Matrícula': '1234ABC', 'Descripción': 'Tornillo', 'Cantidad': 1, 'Precio descontado con IVA': 1.21 });
   assert.equal(filas(e, 'Albaranes').length, n);
   assert.equal(filas(e, 'Albaranes').find(a => a['Nº albarán'] === rm['Nº albarán'])['Matrícula'], rm['Matrícula']);
+  // Proveedor elegido en la pieza: lo toma el albarán nuevo; cambiarlo en una pieza lo cambia en su albarán y sus otras piezas
+  escribir(r2 + 5, { 'Matrícula': '2500FGJ', 'Proveedor': 'RM', 'Descripción': 'Aceite', 'Cantidad': 1, 'Precio descontado con IVA': 12.1 });
+  const n3 = sh.valor(r2 + 5, m['Nº albarán']);
+  assert.equal(filas(e, 'Albaranes').find(a => a['Nº albarán'] === n3)['Proveedor'], 'RM');
+  escribir(r2, { 'Proveedor': 'RM' });
+  assert.equal(filas(e, 'Albaranes').find(a => a['Nº albarán'] === 'M-0001')['Proveedor'], 'RM');
+  assert.equal(sh.valor(r1, m['Proveedor']), 'RM', 'las otras piezas del albarán también');
+  escribir(r2, { 'Proveedor': 'Otros' });
+  assert.equal(sh.valor(r1, m['Proveedor']), 'Otros');
   // Con precio base (y cantidad y descuento): los precios descontados se rellenan solos, y se rehacen al cambiar el descuento
   const r3 = r2 + 4;
   escribir(r3, { 'Nº albarán': 'M-0001', 'Descripción': 'Válvulas', 'Cantidad': 4, 'Precio base': 5 });

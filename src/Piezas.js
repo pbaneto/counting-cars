@@ -82,60 +82,65 @@ function siguienteAlbaranManual_() {
 
 /**
  * Albarán de una pieza escrita a mano en Piezas (con su matrícula). Si el albarán ya existe (escaneado o escrito antes),
- * no se toca: la pieza sólo se une a él. Si no, se crea como «Otros» con fecha de hoy, y su trabajo, coche y matrícula
+ * no se toca: la pieza sólo se une a él. Si no, se crea con el proveedor de la pieza («Otros» si no tiene) y fecha de hoy, y su trabajo, coche y matrícula
  * completa salen igual que al escribir un albarán a mano (editarAlbaranes_). Su «Precio con IVA» es una fórmula: la
  * suma de sus piezas con IVA, así que se rehace sola al añadir, cambiar o borrar piezas. El nº va escrito en la
  * fórmula (no la celda de al lado) para que ordenar Albaranes no la rompa.
  */
-function albaranDePiezas_(num, matricula) {
+function albaranDePiezas_(num, matricula, proveedor) {
   let alb = leerTabla_(HOJA.ALB);
-  if (alb.filas.some(f => normAlbaran(f.v['Nº albarán']) === num)) return '';
+  if (alb.filas.some(f => normAlbaran(f.v['Nº albarán']) === num)) return null;
   const tabP = leerTabla_(HOJA.PIEZAS), p = letras_(HOJA.PIEZAS);
   const suma = round2(piezasDeAlbaran_(tabP, num).reduce((s, x) => s + (parseNumber(x.v['Precio descontado sin IVA']) || 0), 0) * (1 + cfgNum_('IVA')));
   // Precio provisional (al menos 0,01): editarAlbaranes_ sólo asigna trabajo a un albarán con precio.
-  const [fila] = agregarFilas_(alb, [{ 'Fecha albarán': aFecha_(hoyISO_()), 'Proveedor': 'Otros', 'Nº albarán': num, 'Matrícula': matricula, 'Precio con IVA': suma || 0.01 }]);
+  const [fila] = agregarFilas_(alb, [{ 'Fecha albarán': aFecha_(hoyISO_()), 'Proveedor': proveedor || 'Otros', 'Nº albarán': num, 'Matrícula': matricula, 'Precio con IVA': suma || 0.01 }]);
   alb.sh.getRange(fila, alb.map['Nº albarán']).setNumberFormat('@').setValue(num);
   editarAlbaranes_(fila, 1, 1, anchoTabla_(alb));
   alb = leerTabla_(HOJA.ALB);
   const lit = num.replace(/"/g, '""'), col = h => `Piezas!$${p[h]}:$${p[h]}`;  // nº escrito: ordenar Albaranes no la rompe
   alb.sh.getRange(fila, alb.map['Precio con IVA']).setFormula(loc_(`=ROUND(SUMIFS(${col('Precio descontado con IVA')},${col('Nº albarán')},"${lit}"),2)`));
   const v = alb.filas.find(f => f.fila === fila).v;
-  log_('INFO', 'alEditar', `${HOJA.ALB}!${fila}`, `Albarán ${num} (Otros) creado desde Piezas para ${v['Matrícula']}, trabajo ${v['Nº trabajo'] || '—'}`);
-  toast_(`Albarán ${num} creado en Albaranes (Otros, trabajo ${v['Nº trabajo'] || '—'}). Las piezas con el nº ${num} van a ese albarán.`, '🧾 Albarán nuevo', 8);
-  return normPlate(v['Matrícula']);
+  log_('INFO', 'alEditar', `${HOJA.ALB}!${fila}`, `Albarán ${num} (${v['Proveedor']}) creado desde Piezas para ${v['Matrícula']}, trabajo ${v['Nº trabajo'] || '—'}`);
+  toast_(`Albarán ${num} creado en Albaranes (${v['Proveedor']}, trabajo ${v['Nº trabajo'] || '—'}). Las piezas con el nº ${num} van a ese albarán.`, '🧾 Albarán nuevo', 8);
+  return { fila, matricula: normPlate(v['Matrícula']), proveedor: String(v['Proveedor'] || '').trim() };
 }
 
-/** Matrícula de cada albarán que la tiene: {nº albarán: matrícula}. */
-function matriculaPorAlbaran_(tabAlb) {
+/** {nº albarán: {fila, matricula, proveedor}} de los albaranes de Albaranes. */
+function datosAlbaranes_(tabAlb) {
   const out = {};
-  (tabAlb || leerTabla_(HOJA.ALB)).filas.forEach(f => { const n = normAlbaran(f.v['Nº albarán']), m = normPlate(f.v['Matrícula']); if (n && m) out[n] = m; });
+  (tabAlb || leerTabla_(HOJA.ALB)).filas.forEach(f => {
+    const n = normAlbaran(f.v['Nº albarán']);
+    if (n) out[n] = { fila: f.fila, matricula: normPlate(f.v['Matrícula']), proveedor: String(f.v['Proveedor'] || '').trim() };
+  });
   return out;
 }
 
 /**
- * Pone al día dos columnas de Piezas que son valores (no fórmulas, para poder escribirlas a mano): Matrícula = la de su
- * albarán (si el albarán está en Albaranes y la tiene) y Precio descontado con IVA = sin IVA × (1 + IVA). Se llama
+ * Pone al día tres columnas de Piezas que son valores (no fórmulas, para poder escribirlas a mano): Matrícula y Proveedor
+ * = los de su albarán (si está en Albaranes y los tiene) y Precio descontado con IVA = sin IVA × (1 + IVA). Se llama
  * tras escanear y tras editar Piezas, Albaranes o Trabajos. Una sola escritura por columna, y sólo si algo cambia.
- * Con tabP y plateDe ya leídos no lee nada (editarPiezas_: en Sheets, leer después de escribir espera al recálculo).
+ * Con tabP y alb ya leídos no lee nada (editarPiezas_: en Sheets, leer después de escribir espera al recálculo).
  */
-function sincronizarPiezas_(tabP, plateDe) {
+function sincronizarPiezas_(tabP, alb) {
   tabP = tabP || leerTabla_(HOJA.PIEZAS);
   if (!tabP.filas.length) return 0;
-  plateDe = plateDe || matriculaPorAlbaran_();
+  alb = alb || datosAlbaranes_();
   const iva = cfgNum_('IVA'), desde = tabP.fc + 1, hasta = Math.max(...tabP.filas.map(f => f.fila));
-  const hs = ['Matrícula', 'Precio descontado con IVA'], cols = {}, cambios = {};
+  const hs = ['Matrícula', 'Proveedor', 'Precio descontado con IVA'], cols = {}, cambios = {};
   hs.forEach(h => {
     cambios[h] = 0;
     cols[h] = [];
     for (let r = desde; r <= hasta; r++) { const x = (tabP.valores[r - 1] || [])[tabP.map[h] - 1]; cols[h].push([x == null ? '' : x]); }
   });
   tabP.filas.forEach(f => {
-    const i = f.fila - desde, m = plateDe[normAlbaran(f.v['Nº albarán'])], sin = parseNumber(f.v['Precio descontado sin IVA']);
-    const nuevo = { 'Matrícula': m || normPlate(f.v['Matrícula']), 'Precio descontado con IVA': Number.isFinite(sin) ? round2(sin * (1 + iva)) : f.v['Precio descontado con IVA'] };
+    const i = f.fila - desde, a = alb[normAlbaran(f.v['Nº albarán'])] || {}, sin = parseNumber(f.v['Precio descontado sin IVA']);
+    const nuevo = { 'Matrícula': a.matricula || normPlate(f.v['Matrícula']), 'Proveedor': a.proveedor || f.v['Proveedor'],
+      'Precio descontado con IVA': Number.isFinite(sin) ? round2(sin * (1 + iva)) : f.v['Precio descontado con IVA'] };
     hs.forEach(h => { if (nuevo[h] !== cols[h][i][0]) { cols[h][i][0] = nuevo[h]; f.v[h] = nuevo[h]; cambios[h]++; } });
   });
-  if (!cambios['Matrícula'] && !cambios['Precio descontado con IVA']) return 0;
+  const total = hs.reduce((s, h) => s + cambios[h], 0);
+  if (!total) return 0;
   sinFiltro_(tabP.sh);
   hs.forEach(h => { if (cambios[h]) tabP.sh.getRange(desde, tabP.map[h], hasta - desde + 1, 1).setValues(cols[h]); });
-  return cambios['Matrícula'] + cambios['Precio descontado con IVA'];
+  return total;
 }

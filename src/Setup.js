@@ -434,13 +434,15 @@ function formatoPiezas_() {
   colFmt_(sh, 'Precio descontado con IVA', n, { fmt: FMT.euro, blanco: true, ancho: 130 });
   colFmt_(sh, 'Fecha reembolso', n, { fmt: FMT.fecha, ancho: 110 });
   colFmt_(sh, 'Abonada a mano', n, { fmt: FMT.fecha, validacion: fechaValidacion_(), ancho: 110 });
-  colFmt_(sh, 'Proveedor', n, { gris: true, ancho: 85 });
+  colFmt_(sh, 'Proveedor', n, { blanco: true, validacion: listaValidacion_(['RM', 'Otros']), ancho: 85 });
   colFmt_(sh, 'Origen', n, { ancho: 80 });
   colFmt_(sh, 'Avisos', n, { gris: true, ancho: 340 });
   colFmt_(sh, 'ID', n, { gris: true, ancho: 60 });
   const ult = colLetra_(ESQUEMA['Piezas'].cabeceras.length);
   ponerReglas_(sh, [
     regla_(sh, `A2:${ult}${n + 1}`, `=$${l['Reembolso']}2=TRUE`, COLORES.resaltado),
+    regla_(sh, `${l['Proveedor']}2:${l['Proveedor']}${n + 1}`, `=$${l['Proveedor']}2="RM"`, COLORES.rm),
+    regla_(sh, `${l['Proveedor']}2:${l['Proveedor']}${n + 1}`, `=$${l['Proveedor']}2="Otros"`, COLORES.otros),
     regla_(sh, `${l['Avisos']}2:${l['Avisos']}${n + 1}`, `=$${l['Avisos']}2<>""`, COLORES.aviso),
   ]);
 }

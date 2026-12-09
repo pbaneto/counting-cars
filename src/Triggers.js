@@ -226,8 +226,8 @@ function editarPiezas_(r0, n, c0, nc) {
   }
   crono.paso(`leer fórmulas de ${editadas.length} fila(s)`);
   const paraAbonos = leerParaAbonos_(tab, crono);  // con la tabla de Piezas ya leída; se mantiene al día abajo
-  const plateDe = matriculaPorAlbaran_();
-  crono.paso('matrículas de Albaranes');
+  const tabAlb = leerTabla_(HOJA.ALB), alb = datosAlbaranes_(tabAlb);
+  crono.paso('leer Albaranes');
 
   editadas.forEach(({ r, vals, formulas: formulasFila }) => {
     const fila = tab.filas.find(f => f.fila === r);
@@ -249,8 +249,19 @@ function editarPiezas_(r0, n, c0, nc) {
     let num = normAlbaran(g('Nº albarán'));
     if (matEscrita && !num) { num = siguienteAlbaranManual_(); set('Nº albarán', num); }
     if (String(g('Nº albarán')) !== num) { tab.sh.getRange(r, tab.map['Nº albarán']).setNumberFormat('@'); set('Nº albarán', num); }
-    if (matEscrita) { const m = albaranDePiezas_(num, matEscrita); if (m) plateDe[num] = m; }
-    else if (num && tocada_(tab, 'Nº albarán', c0, nc) && !leerTabla_(HOJA.ALB).filas.some(f => normAlbaran(f.v['Nº albarán']) === num))
+    if (!g('Origen') && (num || g('Descripción') || g('Precio descontado sin IVA') !== '')) set('Origen', 'Manual');
+    // Pieza escrita a mano sin albarán todavía: «Otros» por defecto (se puede cambiar a RM).
+    if (g('Origen') === 'Manual' && !g('Proveedor') && !alb[num]) set('Proveedor', 'Otros');
+    // El proveedor es del albarán: cambiarlo en una pieza lo cambia en su albarán (y en sus otras piezas).
+    const prov = String(g('Proveedor') || '').trim();
+    if (tocada_(tab, 'Proveedor', c0, nc) && alb[num] && prov && prov !== alb[num].proveedor) {
+      sinFiltro_(tabAlb.sh);
+      tabAlb.sh.getRange(alb[num].fila, tabAlb.map['Proveedor']).setValue(prov);
+      log_('INFO', 'alEditar', `${HOJA.PIEZAS}!${r}`, `Proveedor del albarán ${num}: ${alb[num].proveedor || '—'} → ${prov}`);
+      alb[num].proveedor = prov;
+    }
+    if (matEscrita) { const a = albaranDePiezas_(num, matEscrita, prov); if (a) alb[num] = a; }
+    else if (num && tocada_(tab, 'Nº albarán', c0, nc) && !alb[num])
       toast_(`El albarán ${num} no está en Albaranes: escribe también la matrícula de la pieza y se crea solo.`, '⚠ Falta la matrícula', 8);
 
     if (tocada_(tab, 'Reembolso', c0, nc)) {
@@ -259,11 +270,10 @@ function editarPiezas_(r0, n, c0, nc) {
         if (!g('Fecha reembolso')) set('Fecha reembolso', aFecha_(hoy));
       } else set('Fecha reembolso', '');
     }
-    if (!g('Origen') && (num || g('Descripción') || g('Precio descontado sin IVA') !== '')) set('Origen', 'Manual');
   });
   crono.paso(`revisar ${editadas.length} fila(s) editada(s)`);
-  sincronizarPiezas_(tab, plateDe);
-  crono.paso('matrícula y precio con IVA');
+  sincronizarPiezas_(tab, alb);
+  crono.paso('matrícula, proveedor y precio con IVA');
   escribirAbonos_(paraAbonos);
   crono.paso('Abonos');
   SpreadsheetApp.flush();

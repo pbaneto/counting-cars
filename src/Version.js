@@ -18,14 +18,15 @@ const PROP_DISENO_PENDIENTE_ = 'DISENO_PENDIENTE';
  * versión guardada en la hoja impide que vuelva a hacer falta.
  */
 const MIGRACIONES = {
-  // Piezas: Matrícula y Precio descontado con IVA dejan de ser fórmulas (no se podía escribir en ellas): pasan a valores
-  // que pone sincronizarPiezas_.
-  '23.0.0': () => {
+  // Piezas: Matrícula, Proveedor y Precio descontado con IVA dejan de ser fórmulas (no se podía escribir en ellas) y pasan
+  // a valores que pone sincronizarPiezas_. La 23.0.0 hacía lo mismo sin Proveedor: las dos hacen lo de la 23.2.0.
+  '23.0.0': () => MIGRACIONES['23.2.0'](),
+  '23.2.0': () => {
     const tabP = leerTabla_(HOJA.PIEZAS);
     if (!tabP.filas.length) return;
     const n = tabP.filas[tabP.filas.length - 1].fila - tabP.fc;
     sinFiltro_(tabP.sh);
-    ['Matrícula', 'Precio descontado con IVA'].forEach(h => { const r = tabP.sh.getRange(tabP.fc + 1, tabP.map[h], n, 1); r.setValues(r.getValues()); });
+    ['Matrícula', 'Proveedor', 'Precio descontado con IVA'].forEach(h => { const r = tabP.sh.getRange(tabP.fc + 1, tabP.map[h], n, 1); r.setValues(r.getValues()); });
     sincronizarPiezas_();
   },
 };
