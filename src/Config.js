@@ -13,7 +13,7 @@ const TZ = 'Europe/Madrid';
  *  - MENOR: sólo diseño (formato, colores, fórmulas, paneles): la hoja lo reaplica sola.
  *  - PARCHE: arreglo de código que no toca la hoja.
  */
-const VERSION = '24.0.0';
+const VERSION = '24.1.0';
 
 const HOJA = {
   ALB: 'Albaranes', TRAB: 'Trabajos', PIEZAS: 'Piezas', ABONOS: 'Abonos', CUADRE: 'Cuadre RM', COCHES: 'Coches', RESUMEN: 'Resumen',
@@ -171,9 +171,9 @@ const CUADRE = {
 
 const ESTADOS_ABONO = ['Abonada', 'Abonada (a mano)', 'Sin abonar', 'Sin solicitar'];
 // Colores de estado, los mismos en todas las pestañas: suaves, legibles con texto negro y comprobados para daltonismo
-// (protanopía, deuteranopía y tritanopía: ΔE ≥ 11 entre cualquier pareja). gris = columna calculada.
+// (protanopía, deuteranopía y tritanopía: ΔE ≥ 11 entre cualquier pareja). gris = columna que no se edita (calculada o del script): gris azulado, distinto del blanco de un vistazo.
 const COLORES = {
-  gris: '#f1f3f4',
+  gris: '#d9dee6',
   ok: '#5aa9e6', info: '#94dcd0', resaltado: '#ffe680', aviso: '#ffa040', error: '#e8606a',
   rm: '#5aa9e6', otros: '#94dcd0',  // Proveedor en Albaranes
 };

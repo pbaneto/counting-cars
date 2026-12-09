@@ -180,11 +180,19 @@ test('factura: nº correlativo, valores fijos y datos del cliente, total en Trab
   assert.equal(filas(e, 'Trabajos').find(t => t['Nº trabajo'] === '0FGJ-1')['Factura'], 303.05);
   assert.throws(() => e.run(`emitirFactura_('${p1}')`), /ya se facturó/);
   assert.throws(() => e.run(`generarPdfDocumento_('${r.num}')`), /no se regenera/);
-  // Siguiente: siguiente número; el trabajo ya tenía Factura = 300 y no se pisa
-  const r2 = e.run(`emitirFactura_('${e.run(`crearPresupuesto_('6DEF-1')`)}')`);
+  // Factura del trabajo = lo último emitido (presupuesto o factura), aunque tuviera otro importe (300)
+  const fact = t => filas(e, 'Trabajos').find(x => x['Nº trabajo'] === t)['Factura'];
+  const p6 = e.run(`crearPresupuesto_('6DEF-1')`);
+  assert.equal(fact('6DEF-1'), 300, 'crear el presupuesto no la toca');
+  e.run(`generarPdfDocumento_('${p6}')`);
+  assert.equal(fact('6DEF-1'), 60.5, 'al emitir el presupuesto (su PDF)');
+  e.ss.getSheetByName(LD).put(4 + filas(e, LD).findIndex(l => l['Nº documento'] === p6 && l['Concepto'] === 'Mano de obra'), 4, 10);
+  e.run(`generarPdfDocumento_('${p6}')`);
+  assert.equal(fact('6DEF-1'), 72.6, 'cada vez que se vuelve a emitir');
+  const r2 = e.run(`emitirFactura_('${p6}')`);
   assert.equal(r2.num, `F-${anio}-0002`);
-  assert.match(r2.aviso, /ya tenía otro importe/);
-  assert.equal(filas(e, 'Trabajos').find(t => t['Nº trabajo'] === '6DEF-1')['Factura'], 300);
+  assert.equal(r2.aviso, '');
+  assert.equal(fact('6DEF-1'), 72.6, 'y al emitir la factura');
   assert.match(doc(e, r2.num)['Avisos'], /sin NIF/);
   assert.deepEqual(filas(e, 'Facturas').map(x => x['Nº']), [r.num, r2.num]);
   assert.ok(filas(e, 'Presupuestos').every(x => /^P-/.test(x['Nº'])));
@@ -268,6 +276,35 @@ test('Líneas documento: oculta, sin filtro, enseña sólo las líneas del docum
   sinErrores(e);
 });
 
+test('salir sin guardar: las líneas vuelven a como estaban al abrir el presupuesto; tras generar el PDF no hay nada que deshacer', () => {
+  const e = entorno(), sh = e.ss.getSheetByName(LD);
+  e.run('repararFormulas()');
+  e.ss.getSheetByName('Trabajos').getRange(e.run(`leerTabla_('Trabajos').filas.find(f => f.v['Nº trabajo'] === '0FGJ-1').fila`), 1).activate();
+  e.run('nuevoPresupuesto()');
+  const num = filas(e, 'Presupuestos').pop()['Nº'], de = () => filas(e, LD).filter(l => l['Nº documento'] === num);
+  const antes = de();
+  // Cambios: un precio, una línea borrada y otra nueva a mano
+  sh.put(4, 4, 999);
+  sh.deleteRow(5);
+  const r = filas(e, LD).length + 4;
+  sh.put(r, 2, 'Extra'); sh.put(r, 3, 1); sh.put(r, 4, 5);
+  e.ctx.__r = sh.getRange(r, 2, 1, 3); e.run('alEditar({ range: __r })');
+  assert.equal(de().length, antes.length);
+  e.run('salirSinGuardar()');
+  assert.deepEqual(de(), antes, 'como al abrirlo');
+  assert.ok(sh.isSheetHidden() && e.ss.getActiveSheet().getName() === 'Presupuestos');
+  assert.ok(filas(e, LD).every((l, i) => /IVA/.test(sh.cell(4 + i, 6).f)), 'con sus fórmulas');
+  // Tras generar el PDF, lo cambiado se queda
+  e.ss.getSheetByName('Presupuestos').getRange(2, 1).activate();
+  e.run('verLineasDocumento()');
+  sh.put(4, 4, 40);
+  e.carpetas.PADRE.createFolder('Taller');
+  e.run('generarPdf()');
+  e.run('salirSinGuardar()');
+  assert.equal(de()[0]['Precio cliente unitario'], 40);
+  sinErrores(e);
+});
+
 test('anular factura: se queda con su nº y Estado Anulada, PDF a la papelera, presupuesto y trabajo sin facturar', () => {
   const e = entorno(), anio = e.run('hoyISO_()').slice(0, 4);
   e.run('repararFormulas()');
@@ -279,7 +316,7 @@ test('anular factura: se queda con su nº y Estado Anulada, PDF a la papelera, p
   assert.deepEqual([doc(e, r.num)['Estado'], doc(e, r.num)['Total']], ['Anulada', 303.05]);
   assert.ok(Object.values(e.archivos).find(x => x.nombre && x.nombre.startsWith(r.num)).papelera, 'PDF en la papelera');
   assert.deepEqual([doc(e, p1)['Estado'], doc(e, p1)['Factura']], ['Emitido', '']);
-  assert.equal(filas(e, 'Trabajos').find(t => t['Nº trabajo'] === '0FGJ-1')['Factura'], '');
+  assert.equal(filas(e, 'Trabajos').find(t => t['Nº trabajo'] === '0FGJ-1')['Factura'], 303.05, 'vuelve al total de su presupuesto');
   assert.throws(() => e.run(`anularFactura_('${r.num}')`), /ya está anulada/);
   // Se vuelve a facturar con el nº siguiente: el de la anulada no se reutiliza
   assert.equal(e.run(`emitirFactura_('${p1}')`).num, `F-${anio}-0002`);

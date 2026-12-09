@@ -8,6 +8,7 @@ function alAbrir() {
     .addItem('Nuevo presupuesto   (Ctrl+Alt+Shift+2)', 'nuevoPresupuesto')
     .addItem('Editar líneas del presupuesto   (Ctrl+Alt+Shift+3)', 'verLineasDocumento')
     .addItem('Generar PDF   (Ctrl+Alt+Shift+4)', 'generarPdf')
+    .addItem('Salir sin guardar   (Ctrl+Alt+Shift+5)', 'salirSinGuardar')
     .addItem('Emitir factura', 'emitirFactura')
     .addItem('Anular factura', 'anularFactura')
     .addToUi();
