@@ -549,10 +549,13 @@ function totalLinea(l, iva) {
 
 function ivaLinea(l, iva) { return round2(totalLinea(l, iva) - baseLinea(l)); }
 
-/** Totales de un documento: sumas de las bases y de los totales con IVA de sus líneas; el IVA es la diferencia. */
+/**
+ * Totales de un documento, como las fórmulas de la hoja (sumaLineas_): base = Σ cantidad × precio cliente y
+ * total = Σ cantidad × (precio cliente + IVA), redondeados al final; el IVA es la diferencia.
+ */
 function totalesDocumento(lineas, iva) {
-  const base = round2(lineas.reduce((s, l) => s + baseLinea(l), 0));
-  const total = round2(lineas.reduce((s, l) => s + totalLinea(l, iva), 0));
+  const suma = f => round2(lineas.reduce((s, l) => { const c = parseNumber(l.cantidad), p = f(l); return s + (Number.isFinite(c) && Number.isFinite(p) ? c * p : 0); }, 0));
+  const base = suma(l => parseNumber(l.precioCliente)), total = suma(l => Number.isFinite(parseNumber(l.precioCliente)) ? precioIvaLinea(l, iva) : NaN);
   return { base, iva: round2(total - base), total };
 }
 

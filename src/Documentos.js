@@ -163,9 +163,8 @@ function crearPresupuesto_(trabajo) {
  * totalesDocumento: base = Σ cantidad × precio cliente, total = Σ cantidad × (precio cliente + IVA), IVA = la diferencia.
  */
 function formulasTotales_(r) {
-  const d = letras_(HOJA.PRES), l = letras_(HOJA.LDOC), L = `'${HOJA.LDOC}'`, fc = ESQUEMA['Líneas documento'].filaCabecera + 1;
-  const col = h => `${L}!$${l[h]}$${fc}:$${l[h]}`;
-  const suma = h => `=ROUND(SUMPRODUCT((${col('Nº documento')}=${d['Nº']}${r})*IFERROR(ROUND(${col('Cantidad')}*${col(h)},2),0)),2)`;
+  const d = letras_(HOJA.PRES), l = letras_(HOJA.LDOC), fc = ESQUEMA['Líneas documento'].filaCabecera + 1;
+  const suma = h => `=${sumaLineas_(l, fc, `'${HOJA.LDOC}'!`, `${d['Nº']}${r}`, h)}`;
   return { 'Base imponible': loc_(suma('Precio cliente')), 'IVA': loc_(`=${d['Total']}${r}-${d['Base imponible']}${r}`), 'Total': loc_(suma('Precio cliente + IVA')) };
 }
 
@@ -376,6 +375,7 @@ function mostrarLineas_(num) {
   const f = sh.getFilter();
   if (f) f.remove();
   PropertiesService.getScriptProperties().setProperty(PROP_DOC_LINEAS_, num);
+  sh.getRange(2, 4).setValue(num);
   if (_filtros && _filtros[HOJA.LDOC]) _filtros[HOJA.LDOC].documento = num;
   else ocultarLineasDeOtros_(sh, num);
   const primera = tab.filas.find(x => String(x.v['Nº documento']).trim() === num);

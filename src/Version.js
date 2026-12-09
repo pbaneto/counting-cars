@@ -18,27 +18,8 @@ const PROP_DISENO_PENDIENTE_ = 'DISENO_PENDIENTE';
  * versión guardada en la hoja impide que vuelva a hacer falta.
  */
 const MIGRACIONES = {
-  // Líneas documento: fuera Mi descuento, IVA y Total; Precio cliente pasa a ser sin IVA (se divide entre 1 + IVA sin
-  // redondear, para que el total con IVA de cada línea siga igual); Mi precio pasa de fórmula a valor; entran
-  // Precio cliente + IVA y la columna oculta ID pieza. Los totales de Presupuestos se rehacen.
-  '21.0.0': () => {
-    const sh = hoja_(HOJA.LDOC), fc = ESQUEMA['Líneas documento'].filaCabecera, iva = cfgNum_('IVA');
-    const cab = () => sh.getRange(fc, 1, 1, Math.max(sh.getLastColumn(), 1)).getValues()[0].map(x => String(x).trim());
-    if (cab().indexOf('Mi descuento') < 0) return;
-    sinFiltro_(sh);
-    const n = sh.getLastRow() - fc;
-    if (n > 0) {
-      const col = h => cab().indexOf(h) + 1;
-      const pc = sh.getRange(fc + 1, col('Precio cliente'), n, 1), mio = sh.getRange(fc + 1, col('Mi precio'), n, 1);
-      pc.setValues(pc.getValues().map(([v]) => [typeof v === 'number' ? v / (1 + iva) : v]));
-      mio.setValues(mio.getValues());
-    }
-    ['Total', 'IVA', 'Mi descuento'].forEach(h => { const c = cab().indexOf(h); if (c >= 0) sh.deleteColumn(c + 1); });
-    const c = cab().indexOf('Precio cliente') + 1;
-    sh.getRange(fc, c + 1, 1, 2).setValues([['Precio cliente + IVA', 'ID pieza']]);
-    delete _letras[HOJA.LDOC];
-    const ld = leerTabla_(HOJA.LDOC), filas = ld.libre - ld.fc - 1;
-    if (filas > 0) Object.keys(FORMULAS[HOJA.LDOC]).forEach(h => sh.getRange(ld.fc + 1, ld.map[h], filas, 1).clearContent());
+  // Totales de Presupuestos con SUMPRODUCT de rangos sueltos (sumaLineas_), que no da error con celdas vacías o de texto.
+  '21.0.1': () => {
     const pres = leerTabla_(HOJA.PRES);
     pres.filas.filter(x => String(x.v['Nº']).trim()).forEach(x => actualizarFila_(pres, x.fila, formulasTotales_(x.fila)));
   },

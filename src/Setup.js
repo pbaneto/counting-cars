@@ -545,22 +545,27 @@ function ajustarAnchosLineas_(sh) {
 }
 
 /**
- * Encima de la cabecera de «Líneas documento»: base, IVA y total de las filas visibles, y la pestaña se abre con sólo
- * las líneas de un documento a la vista (mostrarLineas_), así que son los totales de ese documento.
- * Igual que totalesDocumento: base = Σ cantidad × precio cliente, total = Σ cantidad × (precio cliente + IVA), IVA = la
- * diferencia.
+ * Encima de la cabecera de «Líneas documento»: los totales del documento abierto, cuyo Nº está en D2 (lo escribe
+ * mostrarLineas_). Misma cuenta que los totales de Presupuestos y que totalesDocumento.
  */
 function panelTotalesDocumento_(sh, l, fc) {
-  // SUBTOTAL(103) de cada fila vale 1 si se ve (las filas de los otros documentos están ocultas).
-  const desde = fc + 1, rango = h => `$${l[h]}$${desde}:$${l[h]}`;
-  const visibles = `SUBTOTAL(103,OFFSET($${l['Nº documento']}$${desde},ROW(${rango('Nº documento')})-${desde},0))`;
-  const suma = h => `=SUMPRODUCT(${visibles},IFERROR(ROUND(${rango('Cantidad')}*${rango(h)},2),0))`;
-  const cols = [['Total sin IVA', suma('Precio cliente')], ['IVA', '=C2-A2'], ['Total con IVA', suma('Precio cliente + IVA')]];
+  const doc = '$D$2', suma = h => `=${sumaLineas_(l, fc + 1, '', doc, h)}`;
+  const cols = [['Total sin IVA', suma('Precio cliente')], ['IVA', '=C2-A2'], ['Total con IVA', suma('Precio cliente + IVA')], ['Documento', documentoAbierto_()]];
   sh.getRange(1, 1, fc - 1, sh.getMaxColumns()).breakApart().clearContent().clearFormat().clearDataValidations();
   sh.getRange(1, 1, 1, cols.length).setValues([cols.map(c => c[0])])
     .setBackground(colorCab_(sh.getName())).setFontColor('#ffffff').setFontWeight('bold').setHorizontalAlignment('center');
-  sh.getRange(2, 1, 1, cols.length).setValues([cols.map(c => loc_(c[1]))]).setNumberFormat(FMT.euro)
-    .setHorizontalAlignment('center').setFontWeight('bold').setFontSize(11);
+  sh.getRange(2, 4).setNumberFormat(FMT.texto);
+  sh.getRange(2, 1, 1, cols.length).setValues([cols.map(c => loc_(c[1]))]).setHorizontalAlignment('center').setFontWeight('bold').setFontSize(11);
+  sh.getRange(2, 1, 1, 3).setNumberFormat(FMT.euro);
+}
+
+/**
+ * Σ cantidad × columna h de las líneas del documento doc, a 2 decimales. SUMPRODUCT con rangos sueltos: las celdas vacías
+ * o con texto cuentan como 0, así que nunca da error. hoja: '' o "'Líneas documento'!".
+ */
+function sumaLineas_(l, desde, hoja, doc, h) {
+  const r = c => `${hoja}$${l[c]}$${desde}:$${l[c]}`;
+  return `ROUND(SUMPRODUCT(--(${r('Nº documento')}=${doc}),${r('Cantidad')},${r(h)}),2)`;
 }
 
 function fijarColumnas_(sh, n) { if (sh.getFrozenColumns() < n) sh.setFrozenColumns(n); }
