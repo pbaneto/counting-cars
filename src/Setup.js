@@ -525,8 +525,15 @@ function formatoLineasDoc_() {
   ajustarAnchosLineas_(sh);
 }
 
-/** Anchos de «Líneas documento» a la medida de lo que hay escrito (se rehacen cada vez que se abre un documento). */
-function ajustarAnchosLineas_(sh) { sh.autoResizeColumns(1, ESQUEMA['Líneas documento'].cabeceras.length); }
+/**
+ * Anchos de «Líneas documento» a la medida de lo que hay escrito, títulos incluidos (se rehacen cada vez que se abre un
+ * documento). Con el ajuste de texto puesto, el autoajuste parte los títulos en dos líneas en vez de ensanchar la columna.
+ */
+function ajustarAnchosLineas_(sh) {
+  const n = ESQUEMA['Líneas documento'].cabeceras.length;
+  sh.getRange(filaCab_(HOJA.LDOC), 1, 1, n).setWrap(false);
+  sh.autoResizeColumns(1, n);
+}
 
 /**
  * Encima de la cabecera de «Líneas documento»: base, IVA y total. SUBTOTAL suma sólo las filas visibles, y la pestaña
