@@ -101,6 +101,15 @@ test('completarTotal: sin total se suman las líneas + IVA y se avisa; con total
   assert.equal(L.validarAlbaran(L.completarTotal(sinLineas)).errors.length, 1);
 });
 
+test('completarTotal: solicitud RM con "Total Sin Iva" → total = base + IVA, sin aviso de 2ª hoja', () => {
+  const solicitud = { base_imponible: 108.42, total: null, lineas: [5.51, 10.40, 59.66, 25.94, 6.80, 0.09, 0.02].map(importe => ({ importe })) };
+  const c = L.completarTotal(solicitud);
+  assert.equal(c.total, 131.19);
+  assert.equal(c.totalCalculado, undefined);
+  assert.deepEqual(L.cuadreAlbaran(c), []);
+  assert.ok(!L.validarAlbaran(c).warnings.some(w => /Sin total/.test(w)));
+});
+
 test('hojaQueFalta: sólo completa con el aviso de sin total, total impreso y cuentas exactas', () => {
   const hoja2 = { total: 257.65, lineas: [{ importe: 26 }] };
   const casos = [

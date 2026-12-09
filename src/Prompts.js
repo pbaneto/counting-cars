@@ -32,17 +32,21 @@ const SCHEMA_ALBARAN = {
 const PROMPT_ALBARAN = `Eres un asistente que lee albaranes de recambios de automoción escaneados. Vienen de un taller mecánico en España; el proveedor habitual es Repuestos Miguel ("RM"). Devuelve SOLO el JSON del esquema.
 
 REGLAS
-1. es_albaran: true si el documento es un albarán de entrega de recambios; false si es otra cosa (factura, hoja en blanco, ticket, foto ilegible...).
+0. Hay dos formatos de RM, los dos cuentan como albarán:
+   - ALBARAN escaneado: cabecera con "ALBARAN", "Fecha:", "Matrícula:" y abajo las casillas Base Imp. / Imp. IVA / Total.
+   - SOLICITUD / PRESUPUESTO (a veces una foto o captura de pantalla): título "SOLICITUD / PRESUPUESTO", tabla de cabecera con Hoja Nº | Operario | Cliente Nº | Centro | Fecha | Solicitud Nº y debajo Matrícula | Motor | Modelo | Fabricante | Bastidor. Las líneas no llevan título en la columna del código de artículo (Descripción | Cantidad | Precio | Dto. | Importe). Abajo puede llevar un recuadro "Total Sin Iva" o estar vacío.
+1. es_albaran: true si el documento es un albarán de entrega de recambios o una SOLICITUD / PRESUPUESTO de RM con líneas de piezas; false si es otra cosa (factura, hoja en blanco, notas escritas a mano, ticket, foto ilegible...).
    es_abono: true si es un albarán de ABONO (devolución): pone "ABONO" en las líneas y los importes y el total son negativos. Copia los importes con su signo menos.
 2. proveedor: "RM" si es Repuestos Miguel (logo RM, C/ Munich 7, Las Rozas); en cualquier otro caso "Otros".
-3. numero_albaran: el número junto a la palabra ALBARAN (sólo dígitos, p. ej. 462446). NO lo confundas con el código de cliente, el CIF ni el nº de pedido.
-4. fecha: la que sigue a "Fecha:". Formato dd/mm/aa: conviértela a yyyy-mm-dd (aa de dos cifras = 20aa). Ej.: 15/09/26 → 2026-09-15.
-5. matricula: la que sigue a "Matrícula:", en mayúsculas y sin espacios ni guiones. Cópiala tal cual, sin corregirla ni inventarla. Si está vacía, "".
+3. numero_albaran: el número junto a la palabra ALBARAN (sólo dígitos, p. ej. 462446). En una SOLICITUD / PRESUPUESTO, el de la casilla "Solicitud Nº" completo (p. ej. 202600000616843). NO lo confundas con el código de cliente, el operario, la hoja, el CIF ni el nº de pedido.
+4. fecha: la que sigue a "Fecha:" (o la de la casilla Fecha). Formato dd/mm/aa o dd/mm/aaaa: conviértela a yyyy-mm-dd (aa de dos cifras = 20aa). Ej.: 15/09/26 → 2026-09-15; 09/12/2026 → 2026-12-09.
+5. matricula: la que sigue a "Matrícula:" (o la de la casilla Matrícula), en mayúsculas y sin espacios ni guiones. Cópiala tal cual, sin corregirla ni inventarla. Si está vacía, "".
 6. Importes: números con punto decimal, sin símbolos. Formato español 1.234,56 → 1234.56. base_imponible = casilla "Base Imp."; iva_importe = "Imp. IVA"; total = "Total" (recuadro grande abajo a la derecha, IVA incluido).
-7. lineas: una por cada fila de la tabla (Artículo | Descripción | Cantidad | Pvp | % Dto | Importe) que tenga importe.
-   - referencia: columna Artículo, sin espacios (en la línea de residuos SIGAUS suele estar vacía: "").
+   En una SOLICITUD / PRESUPUESTO: "Total Sin Iva" es la base_imponible (NO el total); iva_importe y total son null. Si no hay recuadro de total, los tres son null.
+7. lineas: una por cada fila de la tabla (Artículo | Descripción | Cantidad | Pvp | % Dto | Importe; en una solicitud: código | Descripción | Cantidad | Precio | Dto. | Importe) que tenga importe.
+   - referencia: columna Artículo (en una solicitud, el código de la izquierda de cada fila, p. ej. BOSCHF026407208), sin espacios (en la línea de residuos SIGAUS suele estar vacía: "").
    - descripcion: columna Descripción completa de esa fila. Si continúa en una fila siguiente sin importe, únela.
-   - cantidad, precio_unitario (columna Pvp), descuento_pct (60,00 → 60), importe (columna Importe, sin IVA, tal cual aparece).
+   - cantidad, precio_unitario (columna Pvp o Precio), descuento_pct (60,00 → 60), importe (columna Importe, sin IVA, tal cual aparece).
    - Incluye la línea de residuos "SIGAUS". NO incluyas textos sin importe (p. ej. "ATENCION PRECIO POR PAREJA") ni la publicidad.
    - marca: fabricante de la pieza si se deduce del prefijo del código de artículo (DAYCO6PK… → DAYCO, BOSCH…, CORTECO…, KRAFF… → KRAFFT) o de la descripción; si no, "".
    - albaran_origen: SÓLO en albaranes de ABONO: el número que sigue a "AL ALB. Nº" junto a esa línea (p. ej. 01000459793), tal cual. En los demás, "".

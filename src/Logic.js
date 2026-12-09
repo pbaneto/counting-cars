@@ -157,7 +157,11 @@ const AVISO_SIN_TOTAL = '⚠ Sin total en el albarán: importe calculado sumando
 function completarTotal(doc, iva) {
   iva = iva == null ? IVA_DEFECTO : iva;
   const lineas = doc.lineas || [];
-  if (doc.es_abono || parseNumber(doc.total) || !lineas.length || !lineas.every(l => Number.isFinite(parseNumber(l.importe)))) return doc;
+  if (doc.es_abono || parseNumber(doc.total)) return doc;
+  // Las solicitudes/presupuestos de RM sólo imprimen "Total Sin Iva": total = esa base + IVA.
+  const impresa = parseNumber(doc.base_imponible);
+  if (Number.isFinite(impresa) && impresa > 0) return Object.assign({}, doc, { total: round2(impresa * (1 + iva)) });
+  if (!lineas.length || !lineas.every(l => Number.isFinite(parseNumber(l.importe)))) return doc;
   const base = round2(lineas.reduce((a, l) => a + parseNumber(l.importe), 0));
   if (base <= 0) return doc;
   return Object.assign({}, doc, { base_imponible: base, total: round2(base * (1 + iva)), totalCalculado: true });
