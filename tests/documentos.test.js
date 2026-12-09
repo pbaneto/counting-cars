@@ -108,19 +108,18 @@ test('presupuesto: piezas no devueltas + mano de obra; PDF en Taller/Presupuesto
     [['GEAR 300 1L', 1, 36.01, 43.57], ['GEAR POWER 75W80 1L', 2, 21.85, 26.44], ['ARTICULACION', 1, 170.74, 206.6], ['Mano de obra', 1, '', 0]],
     'las dos varillas devueltas no se cobran');
   assert.deepEqual(plano(e.run(`ESQUEMA['${LD}'].cabeceras.filter(h => ['Tipo', 'Referencia', 'ID pieza'].includes(h))`)), []);
-  assert.deepEqual(plano(e.run(`ESQUEMA['${LD}'].cabeceras`)).slice(-2), ['Precio cliente', 'IVA'], 'sin Importe');
+  assert.deepEqual(plano(e.run(`ESQUEMA['${LD}'].cabeceras`)).slice(-4), ['Mi precio + IVA', 'IVA', 'Precio cliente', 'Total'], 'IVA delante de Precio cliente; sin Importe');
   assert.equal(e.ss.getSheetByName('Presupuestos').cell(2, 6).f, '=H2-G2', 'base = total − IVA');
-  assert.match(e.ss.getSheetByName('Presupuestos').cell(2, 7).f, /SUMIFS\('Líneas documento'!\$J:\$J/, 'IVA: suma del de las líneas');
-  assert.equal(e.ss.getSheetByName('Presupuestos').cell(2, 8).f,
-    "=ROUND(SUMPRODUCT(('Líneas documento'!$A$4:$A=A2)*IFERROR(ROUND('Líneas documento'!$C$4:$C*'Líneas documento'!$I$4:$I,2),0)),2)", 'total = Σ cantidad × precio cliente');
-  assert.equal(e.ss.getSheetByName(LD).cell(4, 10).f, '=IF(OR(C4="",I4=""),"",ROUND(ROUND(C4*I4,2)-ROUND(C4*I4,2)/(1+IVA),2))');
+  assert.equal(e.ss.getSheetByName('Presupuestos').cell(2, 7).f, "=ROUND(SUMIFS('Líneas documento'!$I:$I,'Líneas documento'!$A:$A,A2),2)", 'IVA: suma del de las líneas');
+  assert.equal(e.ss.getSheetByName('Presupuestos').cell(2, 8).f, "=ROUND(SUMIFS('Líneas documento'!$K:$K,'Líneas documento'!$A:$A,A2),2)", 'total: suma de Total');
+  assert.equal(e.ss.getSheetByName(LD).cell(4, 11).f, '=IF(OR(C4="",J4=""),"",ROUND(C4*J4,2))');
+  assert.equal(e.ss.getSheetByName(LD).cell(4, 9).f, '=IF(K4="","",ROUND(K4-K4/(1+IVA),2))');
   assert.match(e.ss.getSheetByName(LD).cell(4, 5).f, /ROUND\(D4\*\(1\+IVA\),2\)/);
   assert.match(e.ss.getSheetByName(LD).cell(4, 7).f, /ROUND\(D4\*\(1-N\(F4\)\),2\)/);
   assert.match(e.ss.getSheetByName(LD).cell(4, 8).f, /ROUND\(G4\*\(1\+IVA\),2\)/);
   const panel = e.ss.getSheetByName(LD);
   assert.deepEqual([1, 2, 3].map(c => panel.valor(1, c)), ['Total sin IVA', 'IVA', 'Total con IVA'], 'totales encima de la cabecera');
-  assert.deepEqual([1, 2, 3].map(c => panel.cell(2, c).f), ['=C2-B2', '=SUBTOTAL(109,$J$4:$J)',
-    '=SUMPRODUCT(SUBTOTAL(103,OFFSET($A$4,ROW($A$4:$A)-4,0)),IFERROR(ROUND($C$4:$C*$I$4:$I,2),0))']);
+  assert.deepEqual([1, 2, 3].map(c => panel.cell(2, c).f), ['=C2-B2', '=SUBTOTAL(109,$I$4:$I)', '=SUBTOTAL(109,$K$4:$K)']);
   // Albarán "Otros" sin desglose: una línea; coche sin cliente: error claro
   e.run(`crearPresupuesto_('6DEF-1')`);
   assert.ok(filas(e, LD).some(l => l['Concepto'] === 'Recambios (albarán s/n, Otros)' && l['Precio cliente'] === 60.5));
@@ -170,24 +169,23 @@ test('factura: nº correlativo, valores fijos y datos del cliente, total en Trab
   assert.ok(filas(e, 'Presupuestos').every(x => /^P-/.test(x['Nº'])));
 });
 
-test('Líneas documento: oculta, se abre desde Presupuestos filtrada por uno y nunca pierde fórmulas en filas ocultas', () => {
+test('Líneas documento: oculta, sin filtro, enseña sólo las líneas del documento abierto y nunca pierde fórmulas en filas ocultas', () => {
   const e = entorno(), sh = e.ss.getSheetByName(LD);
-  const criterio = () => plano(sh.getFilter().criterios);
   const visibles = () => filas(e, LD).filter((_, i) => !sh.oculta(i + 4)).map(l => l['Nº documento']);
   const conFormula = num => e.run(`leerTabla_('${LD}').filas.filter(f => f.v['Nº documento'] === '${num}').map(f => f.fila)`)
-    .every(r => /^=IF\(OR\(C\d+="",I\d+=""\),"",ROUND\(/.test(sh.cell(r, 10).f));
+    .every(r => /^=IF\(OR\(C\d+="",J\d+=""\),"",ROUND\(C\d+\*J\d+,2\)\)$/.test(sh.cell(r, 11).f) && /ROUND\(K\d+-K\d+\/\(1\+IVA\),2\)/.test(sh.cell(r, 9).f));
   const seleccionar = (hoja, col, valor) => e.ss.getSheetByName(hoja).getRange(e.run(`leerTabla_('${hoja}').filas.find(f => f.v['${col}'] === '${valor}').fila`), 1).activate();
   const porMenu = trabajo => { seleccionar('Trabajos', 'Nº trabajo', trabajo); e.run('nuevoPresupuesto()'); return filas(e, 'Presupuestos').pop()['Nº']; };
   e.run('alAbrir()');
   assert.ok(sh.isSheetHidden(), 'oculta al abrir la hoja');
-  // Un filtro puesto a mano (pequeño y por otra columna) se sustituye por uno sobre toda la tabla
-  sh.getRange(1, 1, 3, 3).createFilter().setColumnFilterCriteria(2, { visibles: ['x'] });
-  const p1 = porMenu('6DEF-1'), p2 = porMenu('0FGJ-1');  // el 2º se escribe con el filtro del 1º puesto
+  // Un filtro que hubiera (de versiones anteriores o puesto a mano) se quita
+  sh.getRange(3, 1, 30, 11).createFilter().setColumnFilterCriteria(2, { visibles: ['x'] });
+  const p1 = porMenu('6DEF-1'), p2 = porMenu('0FGJ-1');
+  assert.equal(sh.getFilter(), null, 'sin botones de filtro');
   assert.ok(!sh.isSheetHidden() && e.ss.getActiveSheet() === sh, 'al crear un presupuesto se abre con sus líneas');
-  assert.deepEqual(plano(sh.autoajustes.pop()), [1, 10], 'anchos a la medida de los datos al abrirla');
-  assert.deepEqual(criterio()[1].formula, `=OR(TRIM($A4)="${p2}",$A4="")`);
-  assert.deepEqual([sh.getFilter().r, sh.getFilter().nc], [3, 10]);
+  assert.deepEqual(plano(sh.autoajustes.pop()), [1, 11], 'anchos a la medida de los datos al abrirla');
   assert.deepEqual(visibles(), [p2, p2, p2, p2]);
+  assert.ok(!sh.oculta(filas(e, LD).length + 4), 'las filas vacías de debajo se ven');
   assert.equal(filas(e, LD)[sh.activa[0] - 4]['Nº documento'], p2, 'salta a su primera línea');
   assert.ok(conFormula(p1) && conFormula(p2));
   // Desde Presupuestos se abre la de otro presupuesto
@@ -200,16 +198,15 @@ test('Líneas documento: oculta, se abre desde Presupuestos filtrada por uno y n
   const r = filas(e, LD).length + 4;
   assert.ok(!sh.oculta(r));
   sh.put(r, 2, 'Líquido de frenos'); sh.put(r, 3, 1); sh.put(r, 4, 12);
-  sh.getFilter().quitados = 0;
   e.ctx.__r = sh.getRange(r, 2, 1, 3); e.run('alEditar({ range: __r })');
-  assert.equal(sh.getFilter().quitados, 0, 'editar una línea visible no quita el filtro: no aparecen las de otros documentos');
-  assert.deepEqual([sh.valor(r, 1), sh.valor(r, 9)], [p1, 14.52], 'Nº documento y precio cliente (original + IVA) puestos');
-  assert.match(sh.cell(r, 10).f, /IVA/);
-  sh.put(r, 9, 20);
-  e.ctx.__r = sh.getRange(r, 9); e.run('alEditar({ range: __r })');
-  assert.equal(sh.valor(r, 9), 20, 'el precio cliente cambiado a mano se respeta');
-  assert.ok(!sh.cell(r, 9).f);
-  assert.deepEqual(visibles(), [p1, p1, p1]);
+  assert.deepEqual([sh.valor(r, 1), sh.valor(r, 10)], [p1, 14.52], 'Nº documento y precio cliente (original + IVA) puestos');
+  assert.match(sh.cell(r, 9).f, /IVA/);
+  assert.match(sh.cell(r, 11).f, /ROUND/);
+  sh.put(r, 10, 20);
+  e.ctx.__r = sh.getRange(r, 10); e.run('alEditar({ range: __r })');
+  assert.equal(sh.valor(r, 10), 20, 'el precio cliente cambiado a mano se respeta');
+  assert.ok(!sh.cell(r, 10).f);
+  assert.deepEqual(visibles(), [p1, p1, p1], 'editar una línea que se ve no enseña las de otros documentos');
   // Generar PDF desde «Líneas documento»: vuelve a Presupuestos con su fila seleccionada y enseña la vista previa
   e.carpetas.PADRE.createFolder('Taller');
   sh.getRange(r, 3).activate();
@@ -227,23 +224,24 @@ test('Líneas documento: oculta, se abre desde Presupuestos filtrada por uno y n
   assert.ok(e.ss.getActiveSheet().getName() === 'Presupuestos' && /Ver PDF/.test(e.log.toasts.pop()));
   sinErrores(e);
   e.run('verLineasDocumento()');
-  // Generar PDF desde «Líneas documento», con una fila vacía (o los totales) seleccionada: el documento es el del filtro
+  // Generar PDF desde «Líneas documento», con una fila vacía (o los totales) seleccionada: el documento es el abierto
   sh.getRange(r + 1, 3).activate();
   assert.equal(e.run('documentoSeleccionado_()'), p1);
   sh.getRange(2, 1).activate();
   assert.equal(e.run('documentoSeleccionado_()'), p1);
-  // Emitir factura con el filtro puesto: sus líneas (ocultas por el filtro) conservan las fórmulas; la pestaña se oculta
+  // Emitir factura con otro abierto: sus líneas (que no se ven) conservan las fórmulas; al terminar vuelve a verse sólo el abierto
   seleccionar('Presupuestos', 'Nº', p2);
   e.run('emitirFactura()');
   const fnum = filas(e, 'Facturas')[0]['Nº'];
   assert.equal(filas(e, LD).filter(l => l['Nº documento'] === fnum).length, 4);
   assert.ok(conFormula(fnum));
-  assert.equal(criterio()[1].formula, `=OR(TRIM($A4)="${p1}",$A4="")`, 'el filtro vuelve a estar como estaba');
+  assert.deepEqual(visibles(), [p1, p1, p1], 'vuelven a ocultarse las de los demás');
   assert.ok(sh.isSheetHidden() && e.ss.getActiveSheet().getName() === 'Facturas');
   assert.equal(e.log.dialogos.pop()[0], `PDF de ${fnum}`);
-  // Lo escrito después de mostrar, en la misma ejecución, tampoco se pierde (el criterio se pone al final)
+  // Lo escrito después de mostrar, en la misma ejecución, tampoco se pierde (se ocultan al final)
   e.run(`ejecutar_('t', () => { mostrarLineas_('${p1}'); escribirLineas_('OTRO-1', [{ concepto: 'x', cantidad: 1, precioOriginal: '', dtoMio: '', precioCliente: 5 }]); })`);
   assert.ok(conFormula('OTRO-1'));
+  assert.deepEqual(visibles(), [p1, p1, p1]);
   sinErrores(e);
 });
 
@@ -266,12 +264,33 @@ test('anular factura: se queda con su nº y Estado Anulada, PDF a la papelera, p
   sinErrores(e);
 });
 
+test('migración 20.0.0: IVA delante de Precio cliente, Total al final, sin filtro y totales de Presupuestos sobre Total', () => {
+  const e = entorno(), sh = e.ss.getSheetByName(LD);
+  e.run('repararFormulas()');
+  const num = e.run(`crearPresupuesto_('0FGJ-1')`);
+  // Como estaba en la 19: … Mi precio + IVA | Precio cliente | IVA, con filtro
+  sh.moveColumns(sh.getRange(1, 10), 9);
+  sh.getRange(3, 11, 30, 1).clearContent();
+  assert.deepEqual(plano(sh.getRange(3, 8, 1, 4).getValues()[0]), ['Mi precio + IVA', 'Precio cliente', 'IVA', '']);
+  sh.getRange(3, 1, 30, 10).createFilter();
+  sh.put(4, 10, '=ROUND(#REF!-#REF!/(1+IVA),2)');
+  e.run(`reiniciarCaches_(); MIGRACIONES['20.0.0'](); MIGRACIONES['20.0.0'](); reiniciarCaches_(); repararFormulas()`);
+  assert.deepEqual(plano(sh.getRange(3, 1, 1, 11).getValues()[0]), plano(e.run(`ESQUEMA['${LD}'].cabeceras`)));
+  assert.equal(sh.getFilter(), null);
+  assert.deepEqual([4, 5, 6, 7].map(r => sh.cell(r, 9).f), [4, 5, 6, 7].map(r => `=IF(K${r}="","",ROUND(K${r}-K${r}/(1+IVA),2))`), 'IVA rehecha, sin #REF!');
+  assert.deepEqual([4, 5, 6, 7].map(r => sh.cell(r, 11).f), [4, 5, 6, 7].map(r => `=IF(OR(C${r}="",J${r}=""),"",ROUND(C${r}*J${r},2))`));
+  assert.match(sh.cell(4, 11).f, /ROUND\(C4\*J4,2\)/);
+  assert.match(e.ss.getSheetByName('Presupuestos').cell(2, 8).f, /SUMIFS\('Líneas documento'!\$K:\$K/);
+  assert.deepEqual(plano(e.run(`totalesDocumento(leerDocumento_('${num}').lineas, 0.21)`)), { base: 250.45, iva: 52.6, total: 303.05 });
+  sinErrores(e);
+});
+
 test('hoja en español: fórmulas con ";"', () => {
   const e = entorno('es_ES');
   e.run(`crearPresupuesto_('0FGJ-1')`);
-  assert.match(e.ss.getSheetByName('Presupuestos').cell(2, 7).f, /^=ROUND\(SUMIFS\('Líneas documento'!\$J:\$J;'Líneas documento'!\$A:\$A;A2\);2\)$/);
-  assert.match(e.ss.getSheetByName('Presupuestos').cell(2, 8).f, /IFERROR\(ROUND\('Líneas documento'!\$C\$4:\$C\*'Líneas documento'!\$I\$4:\$I;2\);0\)/);
-  assert.match(e.ss.getSheetByName(LD).cell(4, 10).f, /ROUND\(ROUND\(C4\*I4;2\)-ROUND\(C4\*I4;2\)\/\(1\+IVA\);2\)/);
+  assert.equal(e.ss.getSheetByName('Presupuestos').cell(2, 8).f, "=ROUND(SUMIFS('Líneas documento'!$K:$K;'Líneas documento'!$A:$A;A2);2)");
+  assert.equal(e.ss.getSheetByName(LD).cell(4, 11).f, '=IF(OR(C4="";J4="");"";ROUND(C4*J4;2))');
+  assert.equal(e.ss.getSheetByName(LD).cell(4, 9).f, '=IF(K4="";"";ROUND(K4-K4/(1+IVA);2))');
 });
 
 test('Líneas documento de antes de la 14.2.0 (cabecera en la fila 1): baja a la fila 3 y gana los totales encima', () => {
@@ -283,7 +302,7 @@ test('Líneas documento de antes de la 14.2.0 (cabecera en la fila 1): baja a la
   assert.equal(sh.valor(3, 1), 'Nº documento');
   assert.equal(sh.valor(1, 3), 'Total con IVA');
   assert.equal(filas(e, LD).filter(l => l['Nº documento'] === num).length, 4);
-  assert.match(sh.cell(4, 10).f, /ROUND\(C4\*I4,2\)/);
+  assert.match(sh.cell(4, 11).f, /ROUND\(C4\*J4,2\)/);
   assert.equal(doc(e, num)['Nº'], num);
   sinErrores(e);
 });

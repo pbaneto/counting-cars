@@ -42,7 +42,14 @@ function sinFiltro_(sh) {
     }
     criterios.forEach(([c]) => f.removeColumnFilterCriteria(c));
   }
-  _filtros[nombre] = { sh, criterios };
+  // «Líneas documento» no tiene filtro: oculta las líneas de los otros documentos (mostrarLineas_). Se enseñan todas.
+  let documento = '';
+  if (nombre === HOJA.LDOC) {
+    documento = PropertiesService.getScriptProperties().getProperty(PROP_DOC_LINEAS_) || '';
+    const fc = ESQUEMA['Líneas documento'].filaCabecera;
+    if (documento && sh.getMaxRows() > fc) sh.showRows(fc + 1, sh.getMaxRows() - fc);
+  }
+  _filtros[nombre] = { sh, criterios, documento };
 }
 
 /**
@@ -50,16 +57,21 @@ function sinFiltro_(sh) {
  * dura la ejecución, aparezcan todas las filas (p. ej. las líneas de otros presupuestos al editar uno).
  */
 function sinFiltroSiOculta_(sh, fila) {
-  if ((_filtros && sh.getName() in _filtros) || !sh.getFilter()) return;
-  if (sh.isRowHiddenByFilter(fila)) sinFiltro_(sh);
+  if (_filtros && sh.getName() in _filtros) return;
+  if (sh.getName() === HOJA.LDOC) { if (sh.isRowHiddenByUser(fila)) sinFiltro_(sh); return; }
+  if (sh.getFilter() && sh.isRowHiddenByFilter(fila)) sinFiltro_(sh);
 }
 
 function restaurarFiltros_() {
-  const pend = Object.keys(_filtros || {}).map(n => _filtros[n]).filter(x => x.criterios.length);
+  const pend = Object.keys(_filtros || {}).map(n => _filtros[n]).filter(x => x.criterios.length || x.documento);
   _filtros = null;
   if (!pend.length) return;
   SpreadsheetApp.flush();
-  pend.forEach(({ sh, criterios }) => { const f = sh.getFilter(); if (f) criterios.forEach(([c, k]) => f.setColumnFilterCriteria(c, k)); });
+  pend.forEach(({ sh, criterios, documento }) => {
+    const f = sh.getFilter();
+    if (f) criterios.forEach(([c, k]) => f.setColumnFilterCriteria(c, k));
+    if (documento) ocultarLineasDeOtros_(sh, documento);
+  });
 }
 
 /** Texto de celda con enlace (sin enlace si no hay URL o el texto está vacío). */
@@ -222,7 +234,8 @@ function asegurarFila_(tabla, fila, actuales) {
   if (tabla.esq.casillas) sinFiltro_(tabla.sh);
   if (formulas) {
     actuales = actuales || tabla.sh.getRange(fila, 1, 1, anchoTabla_(tabla)).getFormulas()[0];
-    for (const h in formulas) if (tabla.map[h] && !actuales[tabla.map[h] - 1]) {
+    // Una fórmula con #REF! (p. ej. tras borrar una columna a la que apuntaba) se rehace como si faltara.
+    for (const h in formulas) if (tabla.map[h] && (!actuales[tabla.map[h] - 1] || actuales[tabla.map[h] - 1].includes('#REF!'))) {
       sinFiltroSiOculta_(tabla.sh, fila);
       tabla.sh.getRange(fila, tabla.map[h]).setFormula(loc_(formulas[h](fila)));
       puestas.push(h);

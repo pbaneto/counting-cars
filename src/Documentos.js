@@ -154,16 +154,11 @@ function crearPresupuesto_(trabajo) {
   return num;
 }
 
-/**
- * Totales de un presupuesto: fórmulas sobre Líneas documento (se ven al momento al cambiar una línea). Total = suma de
- * cantidad × precio cliente de sus líneas (redondeada línea a línea, como totalesDocumento); base = total − IVA.
- */
+/** Totales de un presupuesto: fórmulas sobre Líneas documento (se ven al momento al cambiar una línea). Base = total − IVA. */
 function formulasTotales_(r) {
-  const d = letras_(HOJA.PRES), l = letras_(HOJA.LDOC), L = `'${HOJA.LDOC}'`, fc = ESQUEMA['Líneas documento'].filaCabecera + 1;
-  const col = h => `${L}!$${l[h]}$${fc}:$${l[h]}`;
-  const total = `ROUND(SUMPRODUCT((${col('Nº documento')}=${d['Nº']}${r})*IFERROR(ROUND(${col('Cantidad')}*${col('Precio cliente')},2),0)),2)`;
-  const iva = `ROUND(SUMIFS(${L}!$${l['IVA']}:$${l['IVA']},${L}!$${l['Nº documento']}:$${l['Nº documento']},${d['Nº']}${r}),2)`;
-  return { 'Base imponible': loc_(`=${d['Total']}${r}-${d['IVA']}${r}`), 'IVA': loc_(`=${iva}`), 'Total': loc_(`=${total}`) };
+  const d = letras_(HOJA.PRES), l = letras_(HOJA.LDOC), L = `'${HOJA.LDOC}'`;
+  const suma = h => `ROUND(SUMIFS(${L}!$${l[h]}:$${l[h]},${L}!$${l['Nº documento']}:$${l['Nº documento']},${d['Nº']}${r}),2)`;
+  return { 'Base imponible': loc_(`=${d['Total']}${r}-${d['IVA']}${r}`), 'IVA': loc_(`=${suma('IVA')}`), 'Total': loc_(`=${suma('Total')}`) };
 }
 
 function escribirLineas_(num, lineas) {
@@ -341,37 +336,43 @@ function protegerDocumento_(num) {
 // ---------------------------------------------------------------- Ver las líneas de un documento
 
 /**
- * Muestra «Líneas documento» filtrada por un documento (sus líneas y las filas vacías, para poder añadir líneas al
- * final) y selecciona su primera línea.
- * Sheets NO guarda fórmulas ni fechas que un script escribe en filas ocultas (ver sinFiltro_). Por eso el criterio no
- * se pone aquí: se apunta como el criterio "a restaurar" y lo pone restaurarFiltros_ al final de la ejecución
- * (ejecutar_), después de todas las escrituras. Cualquier escritura posterior vuelve a quitarlo antes de escribir.
- * El filtro se rehace para que cubra toda la tabla, por si alguien puso uno más pequeño.
+ * Muestra «Líneas documento» con sólo las líneas de un documento a la vista (las de los demás, en filas ocultas; las
+ * vacías de debajo se ven, para poder añadir líneas al final) y selecciona su primera línea. Sin filtro: no se quieren
+ * los botones de filtro en las cabeceras.
+ * Como con los filtros, lo que un script escribe en una fila oculta puede no guardarse (ver sinFiltro_): si en esta
+ * ejecución ya se ha escrito en la pestaña, las filas se ocultan al final (restaurarFiltros_).
  */
 function mostrarLineas_(num) {
-  const tab = leerTabla_(HOJA.LDOC), sh = tab.sh, ancho = anchoTabla_(tab), col = tab.map['Nº documento'], fc = tab.fc;
+  const tab = leerTabla_(HOJA.LDOC), sh = tab.sh;
   const filas = Math.max(sh.getMaxRows(), tab.libre + 100);
   if (filas > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), filas - sh.getMaxRows());
-  let f = sh.getFilter();
-  if (f) {
-    const r = f.getRange();
-    if (r.getRow() !== fc || r.getColumn() !== 1 || r.getNumColumns() < ancho || r.getLastRow() < filas) { f.remove(); f = null; }
-  }
-  if (!f) f = sh.getRange(fc, 1, filas - fc + 1, ancho).createFilter();
-  const c = colLetra_(col), lit = String(num).replace(/"/g, '""'), r1 = fc + 1;
-  const criterio = SpreadsheetApp.newFilterCriteria().whenFormulaSatisfied(loc_(`=OR(TRIM($${c}${r1})="${lit}",$${c}${r1}="")`)).build();
-  // Si en esta ejecución ya se ha escrito en la pestaña (nuevo presupuesto), el criterio se pone al final (restaurarFiltros_);
-  // si no, directamente: quitar y volver a poner el filtro obliga a Sheets a recalcularlo dos veces.
-  if (_filtros && _filtros[HOJA.LDOC]) _filtros[HOJA.LDOC].criterios = [[col, criterio]];
-  else {
-    for (let k = 1; k <= ancho; k++) if (k !== col && f.getColumnFilterCriteria(k)) f.removeColumnFilterCriteria(k);
-    f.setColumnFilterCriteria(col, criterio);
-  }
+  const f = sh.getFilter();
+  if (f) f.remove();
+  PropertiesService.getScriptProperties().setProperty(PROP_DOC_LINEAS_, num);
+  if (_filtros && _filtros[HOJA.LDOC]) _filtros[HOJA.LDOC].documento = num;
+  else ocultarLineasDeOtros_(sh, num);
   const primera = tab.filas.find(x => String(x.v['Nº documento']).trim() === num);
   ajustarAnchosLineas_(sh);
   sh.showSheet();
   sh.activate();
   sh.getRange(primera ? primera.fila : tab.libre, tab.map[primera ? 'Precio cliente' : 'Nº documento']).activate();
+}
+
+const PROP_DOC_LINEAS_ = 'DOC_EN_LINEAS';
+
+/** Enseña todas las filas de «Líneas documento» y oculta las líneas que no son del documento num (en bloques seguidos). */
+function ocultarLineasDeOtros_(sh, num) {
+  const fc = ESQUEMA['Líneas documento'].filaCabecera, ultima = sh.getLastRow();
+  sh.showRows(fc + 1, sh.getMaxRows() - fc);
+  if (ultima <= fc) return;
+  const nums = sh.getRange(fc + 1, 1, ultima - fc, 1).getValues().map(r => String(r[0]).trim());
+  for (let i = 0; i < nums.length;) {
+    if (!nums[i] || nums[i] === num) { i++; continue; }
+    let k = i;
+    while (k < nums.length && nums[k] && nums[k] !== num) k++;
+    sh.hideRows(fc + 1 + i, k - i);
+    i = k;
+  }
 }
 
 /** «Líneas documento» sólo se ve al editar un documento: se oculta al abrir la hoja y al volver a Presupuestos o Facturas. */
@@ -381,21 +382,16 @@ function ocultarLineas_(siempre) {
   if (siempre || ss_().getActiveSheet().getName() !== HOJA.LDOC) sh.hideSheet();
 }
 
-/** Nº del documento por el que está filtrada «Líneas documento» (el que se está editando), o ''. */
-function documentoFiltrado_(tab) {
-  const f = tab.sh.getFilter(), k = f && f.getColumnFilterCriteria(tab.map['Nº documento']);
-  const formula = k && k.getCriteriaValues ? String(k.getCriteriaValues()[0] || '') : '';
-  const m = /^=OR\(TRIM\(\$[A-Z]+\d+\)="((?:[^"]|"")*)"/.exec(formula);
-  return m ? m[1].replace(/""/g, '"') : '';
-}
+/** Nº del documento abierto en «Líneas documento» (el que se está editando), o ''. */
+function documentoAbierto_() { return PropertiesService.getScriptProperties().getProperty(PROP_DOC_LINEAS_) || ''; }
 
 /**
- * Línea escrita a mano en «Líneas documento»: si le falta el Nº documento y la pestaña está filtrada por un presupuesto,
- * se le pone el de ese presupuesto (si no, al quitar el filtro quedaría suelta). Si tiene precio original y no precio
+ * Línea escrita a mano en «Líneas documento»: si le falta el Nº documento y hay un presupuesto abierto, se le pone el de
+ * ese presupuesto (si no, quedaría suelta). Si tiene precio original y no precio
  * cliente, éste se rellena con el original + IVA. Después, sus fórmulas.
  */
 function editarLineasDocumento_(r0, n, c0, nc) {
-  const tab = leerTabla_(HOJA.LDOC), num = documentoFiltrado_(tab), iva = cfgNum_('IVA');
+  const tab = leerTabla_(HOJA.LDOC), num = documentoAbierto_(), iva = cfgNum_('IVA');
   const editadas = tab.filas.filter(f => f.fila >= r0 && f.fila < r0 + n);
   const sueltas = editadas.filter(f => !String(f.v['Nº documento']).trim());
   if (num && sueltas.length && leerTabla_(HOJA.PRES).filas.some(f => String(f.v['Nº']).trim() === num)) {
@@ -423,8 +419,8 @@ function documentoSeleccionado_() {
   const col = { [HOJA.PRES]: 'Nº', [HOJA.FACTS]: 'Nº', [HOJA.LDOC]: 'Nº documento' }[sel.hoja];
   const num = col && sel.fila > filaCab_(sel.hoja) ? String(hoja_(sel.hoja).getRange(`${letras_(sel.hoja)[col]}${sel.fila}`).getValue()).trim() : '';
   if (num) return num;
-  // En «Líneas documento» vale cualquier celda (una fila vacía, los totales…): el documento es el del filtro.
-  const filtrado = sel.hoja === HOJA.LDOC ? documentoFiltrado_(leerTabla_(HOJA.LDOC)) : '';
+  // En «Líneas documento» vale cualquier celda (una fila vacía, los totales…): el documento es el abierto.
+  const filtrado = sel.hoja === HOJA.LDOC ? documentoAbierto_() : '';
   if (filtrado) return filtrado;
   return preguntar_('Documento', `Selecciona una fila en «${HOJA.PRES}» antes de pulsar el menú, o escribe aquí el nº (P-2026-0001):`);
 }

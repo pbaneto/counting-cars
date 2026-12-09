@@ -131,18 +131,23 @@ class Filtro {
 
 class Hoja {
   constructor(ss, name, id) {
-    this.ss = ss; this.name = name; this.id = id; this.grid = new Map(); this.maxRows = 1000; this.validacionesLimpiadas = []; this.validaciones = new Map(); this.combinadas = []; this.reglas = []; this.autoajustes = [];
+    this.ss = ss; this.name = name; this.id = id; this.grid = new Map(); this.maxRows = 1000; this.validacionesLimpiadas = []; this.validaciones = new Map(); this.combinadas = []; this.reglas = []; this.autoajustes = []; this.filasOcultas = new Set();
     this.filtro = null;
     return new Proxy(this, { get: (t, k, rcv) => (k in t || typeof k === 'symbol' ? Reflect.get(t, k, t) : chain()) });
   }
   cell(r, c) { return this.grid.get(r + ',' + c); }
   getFilter() { this.ss.io.leer(`${this.name}.getFilter`); return this.filtro; }
-  oculta(r) {
+  hideRows(r, n) { for (let x = r; x < r + (n || 1); x++) this.filasOcultas.add(x); return this; }
+  showRows(r, n) { for (let x = r; x < r + (n || 1); x++) this.filasOcultas.delete(x); return this; }
+  isRowHiddenByUser(r) { this.ss.io.leer(`${this.name}.isRowHiddenByUser`); return this.filasOcultas.has(r); }
+  /** Oculta por filtro o a mano. Como en Sheets (por si acaso también en las ocultas a mano), ahí no se guardan fechas ni fórmulas. */
+  oculta(r) { return this.filasOcultas.has(r) || this.ocultaPorFiltro(r); }
+  ocultaPorFiltro(r) {
     const f = this.filtro;
     if (!f || r <= f.r || r >= f.r + f.nr) return false;
     return Object.keys(f.criterios).some(c => { const x = this.cell(r, Number(c)); return Filtro.visiblesDe(f.criterios[c]).indexOf(x ? String(x.v).trim() : '') < 0; });
   }
-  isRowHiddenByFilter(r) { this.ss.io.leer(`${this.name}.isRowHiddenByFilter`); return this.oculta(r); }
+  isRowHiddenByFilter(r) { this.ss.io.leer(`${this.name}.isRowHiddenByFilter`); return this.ocultaPorFiltro(r); }
   put(r, c, v) {
     if (r > this.maxRows) this.maxRows = r;
     const esFecha = Object.prototype.toString.call(v) === '[object Date]';

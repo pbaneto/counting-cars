@@ -17,7 +17,27 @@ const PROP_DISENO_PENDIENTE_ = 'DISENO_PENDIENTE';
  * escritura (oct 2026: la 3.0.0 escribió fórmulas donde había quedado el desplegable de Estado y cortó el diseño). Cuando una ya se ha ejecutado en la hoja real, se borra de aquí en el siguiente cambio: la
  * versión guardada en la hoja impide que vuelva a hacer falta.
  */
-const MIGRACIONES = {};
+const MIGRACIONES = {
+  // Líneas documento: IVA pasa delante de Precio cliente, entra Total (cantidad × precio cliente) al final y se quita el
+  // filtro (ahora se ocultan las filas de los otros documentos). Los totales de Presupuestos pasan a sumar Total e IVA.
+  '20.0.0': () => {
+    const sh = hoja_(HOJA.LDOC), fc = ESQUEMA['Líneas documento'].filaCabecera;
+    const f = sh.getFilter();
+    if (f) f.remove();
+    if (sh.getMaxRows() > fc) sh.showRows(fc + 1, sh.getMaxRows() - fc);
+    const cab = () => sh.getRange(fc, 1, 1, Math.max(sh.getLastColumn(), 1)).getValues()[0].map(x => String(x).trim());
+    if (cab().indexOf('Total') < 0) {
+      const iva = cab().indexOf('IVA') + 1, pc = cab().indexOf('Precio cliente') + 1;
+      if (iva > pc && pc > 0) sh.moveColumns(sh.getRange(1, iva), pc);
+      sh.getRange(fc, cab().indexOf('Precio cliente') + 2).setValue('Total');
+    }
+    delete _letras[HOJA.LDOC];
+    const ld = leerTabla_(HOJA.LDOC), n = ld.libre - ld.fc - 1;
+    if (n > 0) Object.keys(FORMULAS[HOJA.LDOC]).forEach(h => sh.getRange(ld.fc + 1, ld.map[h], n, 1).clearContent());
+    const pres = leerTabla_(HOJA.PRES);
+    pres.filas.filter(x => String(x.v['Nº']).trim()).forEach(x => actualizarFila_(pres, x.fila, formulasTotales_(x.fila)));
+  },
+};
 
 /** Pone la hoja al día con el código. forzarDiseno: aplicar el diseño aunque la versión no haya cambiado (menú). */
 function actualizarHoja_(forzarDiseno) {

@@ -13,7 +13,7 @@ const TZ = 'Europe/Madrid';
  *  - MENOR: sólo diseño (formato, colores, fórmulas, paneles): la hoja lo reaplica sola.
  *  - PARCHE: arreglo de código que no toca la hoja.
  */
-const VERSION = '19.0.1';
+const VERSION = '20.0.0';
 
 const HOJA = {
   ALB: 'Albaranes', TRAB: 'Trabajos', PIEZAS: 'Piezas', ABONOS: 'Abonos', CUADRE: 'Cuadre RM', COCHES: 'Coches', RESUMEN: 'Resumen',
@@ -84,7 +84,7 @@ const ESQUEMA = {
     // Precios por unidad. Lo que paga el cliente es «Precio cliente» (con IVA): se rellena con el precio original + IVA
     // y se cambia a mano. El resto (precio original, mi descuento, mi precio) es para ver el margen; no sale en el PDF.
     cabeceras: ['Nº documento', 'Concepto', 'Cantidad', 'Precio original', 'Precio original + IVA', 'Mi descuento', 'Mi precio', 'Mi precio + IVA',
-      'Precio cliente', 'IVA'],
+      'IVA', 'Precio cliente', 'Total'],
     entradas: ['Nº documento', 'Concepto', 'Cantidad', 'Precio original', 'Mi descuento', 'Precio cliente'],
     filasFormato: 3000,
   },
