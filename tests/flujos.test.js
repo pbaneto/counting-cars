@@ -111,8 +111,8 @@ test('repararFormulas quita las fórmulas de las filas vacías (hoja antigua) si
   const alb = e.ss.getSheetByName('Albaranes'), p = e.ss.getSheetByName('Piezas');
   // Como la hoja real antes del cambio: fórmulas rellenadas por adelantado muy por debajo de los datos
   for (let r = 5; r <= 1501; r++) { alb.put(r, A('Quincena'), `=IF(B${r}="","",1)`); alb.put(r, A('Avisos'), `=IF(G${r}="","",1)`); }
-  p.put(4001, 13, '=IF(C4001="","",1)');
-  for (let r = 2; r <= 4001; r++) p.put(r, 2, false);   // casillas "Reembolso" rellenadas hasta la 4001 (valen FALSE)
+  p.put(4001, 14, '=IF(C4001="","",1)');
+  for (let r = 2; r <= 4001; r++) p.put(r, 3, false);   // casillas "Reembolso" rellenadas hasta la 4001 (valen FALSE)
   const trab = e.ss.getSheetByName('Trabajos');
   // El panel ocupa 1-3, la cabecera la 4, los 2 trabajos del piloto la 5-6: el relleno de sobra empieza en la 7
   for (let r = 7; r <= 801; r++) trab.put(r, T('Pagado'), false); // "Pagado" (columna M) hasta la 801
@@ -120,7 +120,7 @@ test('repararFormulas quita las fórmulas de las filas vacías (hoja antigua) si
   e.run('repararFormulas()');
   assert.equal(alb.cell(700, A('Quincena')), undefined, 'Quincena vacía por debajo de los datos');
   assert.equal(alb.cell(1501, A('Avisos')), undefined, 'Avisos vacía por debajo de los datos');
-  assert.equal(p.cell(4001, 13), undefined);
+  assert.equal(p.cell(4001, 14), undefined);
   assert.match(alb.cell(4, A('Avisos')).f, /Nº de albarán duplicado/, 'las filas con datos conservan sus fórmulas');
   assert.equal(alb.valor(900, A('Coche')), 'escrito a mano', 'no borra un valor escrito a mano');
   assert.ok(e.log.console.some(l => new RegExp(`\\[AVISO\\] repararFormulas Albaranes!${letra(A('Coche'))}900`).test(l)));
@@ -217,7 +217,7 @@ test('procesarAlbaranes: nuevo, segundo escaneo con R, duplicado sin R y no-alba
   // El nº de albarán de Abonos y de Piezas es un enlace a su PDF
   const pdf = e.ss.getSheetByName('Albaranes').cell(2 + tabla(e, 'Albaranes').findIndex(x => x['Nº albarán'] === '462446'), A('Ver PDF')).f.match(/"(https:[^"]+)"/)[1];
   assert.equal(ab.cell(2, 6).url, pdf);
-  assert.ok([2, 3].every(r => e.ss.getSheetByName('Piezas').cell(r, 4).url === pdf));
+  assert.ok([2, 3].every(r => e.ss.getSheetByName('Piezas').cell(r, 5).url === pdf));
   // Drive: 3 en Procesados, el no-albarán en Errores
   assert.equal(e.carpetas.PROC.ficheros.length, 3);
   assert.equal(e.carpetas.ENT.ficheros.length, 0);
@@ -363,7 +363,7 @@ test('albarán de dos hojas: «Ver PDF» enlaza las dos, en el mismo lote o en o
   assert.ok(e.run('contextoAlbaranes_().idsPdf').has(id('h2.pdf')));
   assert.ok(e.run('contextoAlbaranes_().idsPdf').has(id('h1.pdf')));
 
-  const enlaces = () => ['DAYCO6PK1090EE', 'KRAFF47054'].map(ref => e.ss.getSheetByName('Piezas').cell(2 + tabla(e, 'Piezas').findIndex(p => p['Nº albarán'] === '462446' && p['Referencia pieza'] === ref), 4));
+  const enlaces = () => ['DAYCO6PK1090EE', 'KRAFF47054'].map(ref => e.ss.getSheetByName('Piezas').cell(2 + tabla(e, 'Piezas').findIndex(p => p['Nº albarán'] === '462446' && p['Referencia pieza'] === ref), 5));
   const porHoja = [url('h1.pdf'), url('h2.pdf')];
   e.run('actualizarAbonos()');
   assert.deepEqual(enlaces().map(x => x.url), porHoja, 'cada pieza enlaza su hoja');
@@ -469,10 +469,10 @@ test('procesarAlbaranes: un albarán de ABONO va a Líneas RM (no a Albaranes); 
   const e = entorno({ 'ab.pdf': abono, 'ab2.pdf': abono, 'fra.pdf': fra, 'fra2.pdf': fra });
   ['ENT', 'PROC', 'FRA', 'FRAP'].forEach(id => e.mkFolder(id, id));
   const p = e.ss.getSheetByName('Piezas'), ab = e.ss.getSheetByName('Abonos');
-  p.put(2, 4, '478440'); p.put(2, 5, 'BOSCHF026400517'); p.put(2, 6, 'FILTRO AIRE'); p.put(2, 10, 15.14); p.put(2, 2, true);
-  e.ctx.__r = p.getRange(2, 2); e.run('alEditar({ range: __r })');
+  p.put(2, 5, '478440'); p.put(2, 6, 'BOSCHF026400517'); p.put(2, 7, 'FILTRO AIRE'); p.put(2, 11, 15.14); p.put(2, 3, true);
+  e.ctx.__r = p.getRange(2, 3); e.run('alEditar({ range: __r })');
   assert.equal(ab.valor(2, 5), 'Sin abonar');
-  const idPieza = p.valor(2, 19);
+  const idPieza = p.valor(2, 20);
   assert.equal(idPieza, 1);
   subir(e, ['ab.pdf'], 'ENT');
   e.run('procesarAlbaranes()');
@@ -647,8 +647,8 @@ test('Abonos con columnas reordenadas a mano: cada dato va bajo su cabecera, se 
   e.run('repararFormulas()');
   assert.deepEqual(orden.map((h, i) => ab.valor(1, i + 1)), orden, 'reparar no vuelve a poner el orden por defecto');
   assert.ok([5, 6].every(c => !((ab.validaciones.get('3,' + c) || {}).lista)), 'sin desplegable de Estado: la tabla no se edita');
-  p.put(2, 2, true); p.put(2, 4, '123456'); p.put(2, 5, 'REF9'); p.put(2, 6, 'FILTRO'); p.put(2, 10, 10);
-  e.ctx.__r = p.getRange(2, 2); e.run('alEditar({ range: __r })');
+  p.put(2, 3, true); p.put(2, 5, '123456'); p.put(2, 6, 'REF9'); p.put(2, 7, 'FILTRO'); p.put(2, 11, 10);
+  e.ctx.__r = p.getRange(2, 3); e.run('alEditar({ range: __r })');
   const fila = Object.fromEntries(orden.map((h, i) => [h, ab.valor(2, i + 1)]));
   assert.equal(fila['Estado'], 'Sin abonar'); assert.equal(fila['Nº albarán'], '123456'); assert.equal(fila['Referencia'], 'REF9');
   assert.equal(fila['Precio sin IVA'], 10); assert.equal(fila['ID pieza'], 1);
@@ -873,13 +873,13 @@ test('Matrícula en Albaranes: busca por cualquier combinación de letras o díg
 test('edición en Piezas: reembolso exige nº de albarán y rellena la fecha; añade la fila a Abonos', () => {
   const e = entorno({});
   const p = e.ss.getSheetByName('Piezas');
-  p.put(2, 2, true); p.put(2, 6, 'Pieza a mano'); p.put(2, 10, 50);
-  e.ctx.__p = p.getRange(2, 2); e.run('alEditar({ range: __p })');
-  assert.equal(p.valor(2, 2), false, 'sin nº de albarán se desmarca');
-  p.put(2, 4, '123456'); p.put(2, 2, true);
+  p.put(2, 3, true); p.put(2, 7, 'Pieza a mano'); p.put(2, 11, 50);
+  e.ctx.__p = p.getRange(2, 3); e.run('alEditar({ range: __p })');
+  assert.equal(p.valor(2, 3), false, 'sin nº de albarán se desmarca');
+  p.put(2, 5, '123456'); p.put(2, 3, true);
   e.log.console.length = 0;
   e.ss.io.escrito = false; e.ss.io.lecturasTrasEscribir.length = 0;
-  e.ctx.__p2 = p.getRange(2, 2); e.run('alEditar({ range: __p2 })');
+  e.ctx.__p2 = p.getRange(2, 3); e.run('alEditar({ range: __p2 })');
   // Todas las lecturas antes de la primera escritura: en Sheets, leer tras escribir espera al recálculo
   assert.deepEqual(Array.from(e.ss.io.lecturasTrasEscribir), [], 'ninguna lectura después de escribir al marcar una pieza');
   // Tiempos en Apps Script ▸ Ejecuciones: una línea por paso del camino "marcar pieza"
@@ -890,23 +890,23 @@ test('edición en Piezas: reembolso exige nº de albarán y rellena la fecha; a�
   assert.match(linea('⏱ escribirAbonos_'), /preparar piezas \(1 pedidas, 0 IDs nuevos, 0 fechas escritas\).*cruce \(0 abonos, 0 emparejados ahora\).*tabla rehecha \|.*Sin abonar 1/);
   assert.match(linea('■ alEditar'), /^■ alEditar: \d+ms \(escribir en Registro \d+ms\)$/);
   assert.equal(e.log.console.filter(l => /^\[INFO\] reconstruirAbonos/.test(l)).length, 0, 'el resumen ya no se escribe en Registro');
-  assert.equal(p.valor(2, 2), true);
-  assert.ok(esFecha(p.valor(2, 18)), 'fecha de reembolso');
-  assert.equal(p.valor(2, 14), 'Manual');
-  assert.match(p.cell(2, 13).f, /Falta el nº de albarán/, 'la fila escrita a mano recibe sus fórmulas');
-  assert.equal(p.valor(2, 19), 1, 'y su ID');
+  assert.equal(p.valor(2, 3), true);
+  assert.ok(esFecha(p.valor(2, 19)), 'fecha de reembolso');
+  assert.equal(p.valor(2, 15), 'Manual');
+  assert.match(p.cell(2, 14).f, /Falta el nº de albarán/, 'la fila escrita a mano recibe sus fórmulas');
+  assert.equal(p.valor(2, 20), 1, 'y su ID');
   assert.equal(e.ss.getSheetByName('Abonos').valor(2, 5), 'Sin abonar');
   // Pieza de un albarán de proveedor "Otros": no se reclama a RM
   const alb = e.ss.getSheetByName('Albaranes');
   alb.put(5, A('Proveedor'), 'Otros'); alb.put(5, A('Nº albarán'), '999'); alb.put(5, A('Matrícula'), '1234ABC'); alb.put(5, A('Precio con IVA'), 20);
-  p.put(3, 4, '999'); p.put(3, 6, 'De otro proveedor'); p.put(3, 10, 10); p.put(3, 2, true);
-  e.ctx.__p4 = p.getRange(3, 2); e.run('alEditar({ range: __p4 })');
+  p.put(3, 5, '999'); p.put(3, 7, 'De otro proveedor'); p.put(3, 11, 10); p.put(3, 3, true);
+  e.ctx.__p4 = p.getRange(3, 3); e.run('alEditar({ range: __p4 })');
   assert.equal(e.ss.getSheetByName('Abonos').valor(2, 6), '123456');
   assert.equal(e.ss.getSheetByName('Abonos').valor(3, 6), '', 'la pieza de "Otros" no entra en Abonos');
   // desmarcar limpia la fecha y borra su fila de Abonos
-  p.put(2, 2, false);
-  e.ctx.__p3 = p.getRange(2, 2); e.run('alEditar({ range: __p3 })');
-  assert.equal(p.valor(2, 18), '');
+  p.put(2, 3, false);
+  e.ctx.__p3 = p.getRange(2, 3); e.run('alEditar({ range: __p3 })');
+  assert.equal(p.valor(2, 19), '');
   assert.equal(e.ss.getSheetByName('Abonos').valor(2, 5), '');
 });
 
@@ -953,7 +953,7 @@ test('factura RM: guarda líneas, detecta abonos (Abonada / Sin solicitar) y avi
   ['FRA', 'FRAP', 'ENT', 'PROC'].forEach(id => e.mkFolder(id, id));
   // Pieza escaneada de 5678DEF con reembolso solicitado (albarán 443645)
   const p = e.ss.getSheetByName('Piezas');
-  p.put(2, 2, true); p.put(2, 4, '443645'); p.put(2, 5, 'VARTAA8'); p.put(2, 6, 'A8 AGM'); p.put(2, 10, 130.10); p.put(2, 18, e.run('new Date(2026, 8, 3)'));
+  p.put(2, 3, true); p.put(2, 5, '443645'); p.put(2, 6, 'VARTAA8'); p.put(2, 7, 'A8 AGM'); p.put(2, 11, 130.10); p.put(2, 19, e.run('new Date(2026, 8, 3)'));
   subir(e, ['fra.pdf'], 'FRA');
   e.run('procesarFacturasRM()');
   const fr = tabla(e, 'Facturas RM');
@@ -982,14 +982,14 @@ test('Abonos: marcar en Piezas una pieza cuyo abono ya llegó en la factura conv
   const e = entorno({ 'fra.pdf': facturaRaw() });
   ['FRA', 'FRAP', 'ENT', 'PROC'].forEach(id => e.mkFolder(id, id));
   const p = e.ss.getSheetByName('Piezas'), ab = e.ss.getSheetByName('Abonos');
-  p.put(2, 2, false); p.put(2, 4, '443645'); p.put(2, 5, 'VARTAA8'); p.put(2, 6, 'A8 AGM'); p.put(2, 10, 130.10);  // sin marcar todavía
+  p.put(2, 3, false); p.put(2, 5, '443645'); p.put(2, 6, 'VARTAA8'); p.put(2, 7, 'A8 AGM'); p.put(2, 11, 130.10);  // sin marcar todavía
   subir(e, ['fra.pdf'], 'FRA');
   e.run('procesarFacturasRM()');
   const filas = () => [2, 3, 4, 5].map(r => ({ ref: ab.valor(r, 7), estado: ab.valor(r, 5), nota: ab.valor(r, 11), id: ab.valor(r, 13) })).filter(f => f.estado);
   const antes = filas();
   assert.deepEqual(antes.find(f => f.ref === 'VARTAA8'), { ref: 'VARTAA8', estado: 'Sin solicitar', nota: 'La pieza existe en Piezas pero no tiene Reembolso marcado', id: 1 });
-  p.put(2, 2, true);
-  e.ctx.__r = p.getRange(2, 2); e.run('alEditar({ range: __r })');
+  p.put(2, 3, true);
+  e.ctx.__r = p.getRange(2, 3); e.run('alEditar({ range: __r })');
   const despues = filas();
   assert.equal(despues.length, antes.length, 'no se añade ninguna fila');
   assert.deepEqual(despues.find(x => x.ref === 'VARTAA8'), { ref: 'VARTAA8', estado: 'Abonada', nota: '', id: 1 });
@@ -1001,7 +1001,7 @@ test('Abonos es un informe: lo nuevo arriba; editar una pieza cambia su fila sin
   const e = entorno({});
   const p = e.ss.getSheetByName('Piezas'), ab = e.ss.getSheetByName('Abonos');
   const editar = (fila, col, v) => { p.put(fila, col, v); e.ctx.__r = p.getRange(fila, col); e.run('alEditar({ range: __r })'); };
-  const marcar = (fila, alb, ref, precio) => { p.put(fila, 4, alb); p.put(fila, 5, ref); p.put(fila, 6, 'Pieza ' + ref); p.put(fila, 10, precio); editar(fila, 2, true); };
+  const marcar = (fila, alb, ref, precio) => { p.put(fila, 5, alb); p.put(fila, 6, ref); p.put(fila, 7, 'Pieza ' + ref); p.put(fila, 11, precio); editar(fila, 3, true); };
   const refs = () => [2, 3, 4, 5].map(r => ab.valor(r, 7));
   marcar(2, '100', 'AAA', 10);
   marcar(3, '200', 'BBB', 20);
@@ -1009,9 +1009,9 @@ test('Abonos es un informe: lo nuevo arriba; editar una pieza cambia su fila sin
   assert.equal(ab.valor(2, 13), 2, 'ID de la pieza en la columna oculta');
   assert.equal(ab.cell(2, 4).f, '=ROUND($C2*(1+IVA),2)');
   // Lo que se reportó: cambiar la referencia o el albarán de una pieza pedida añadía otra fila. Ahora cambia la suya.
-  editar(3, 5, 'BBB2');
-  editar(3, 4, '201');
-  editar(3, 10, 25);
+  editar(3, 6, 'BBB2');
+  editar(3, 5, '201');
+  editar(3, 11, 25);
   assert.deepEqual(refs(), ['BBB2', 'AAA', '', '']);
   assert.deepEqual([ab.valor(2, 6), ab.valor(2, 3)], ['201', 25]);
   // Escribir en la tabla de Abonos no vale: se vuelve a poner lo que toca y se avisa
@@ -1020,18 +1020,18 @@ test('Abonos es un informe: lo nuevo arriba; editar una pieza cambia su fila sin
   assert.deepEqual([ab.valor(3, 5), ab.valor(3, 11)], ['Sin abonar', '']);
   assert.match(e.log.toasts[e.log.toasts.length - 1], /Abonos se rellena solo/);
   // "Abonada a mano" en Piezas
-  editar(2, 15, e.run('new Date(2026, 9, 20)'));
+  editar(2, 16, e.run('new Date(2026, 9, 20)'));
   assert.equal(ab.valor(e.run(`[2,3].find(r => hoja_('Abonos').getRange(r, 7).getValue() === 'AAA')`), 5), 'Abonada (a mano)');
   // Desmarcar en Piezas quita su fila
-  editar(3, 2, false);
+  editar(3, 3, false);
   assert.deepEqual(refs(), ['AAA', '', '', '']);
-  assert.equal(p.valor(3, 18), '', 'sin fecha de reembolso');
+  assert.equal(p.valor(3, 19), '', 'sin fecha de reembolso');
   // Borrar la fila con "Eliminar fila" (trigger onChange): vuelve
   ab.deleteRow(2);
   e.ss.getActiveSheet = () => ab;
   e.ctx.__e = { changeType: 'REMOVE_ROW', source: e.ss }; e.run('alCambiar(__e)');
   assert.deepEqual(refs(), ['AAA', '', '', '']);
-  assert.equal(p.valor(2, 2), true, 'la pieza sigue pedida');
+  assert.equal(p.valor(2, 3), true, 'la pieza sigue pedida');
   // Borrar la fila de la pieza en Piezas también la quita de Abonos
   p.deleteRow(2);
   e.ss.getActiveSheet = () => p;
@@ -1043,26 +1043,26 @@ test('Piezas: cada pieza tiene un ID fijo; una fila copiada recibe uno nuevo y u
   const e = entorno({});
   const p = e.ss.getSheetByName('Piezas');
   const editar = (fila, col, v) => { p.put(fila, col, v); e.ctx.__r = p.getRange(fila, col); e.run('alEditar({ range: __r })'); };
-  editar(2, 6, 'Uno'); editar(3, 6, 'Dos');
-  assert.deepEqual([p.valor(2, 19), p.valor(3, 19)], [1, 2]);
-  for (let c = 1; c <= 18; c++) if (p.cell(2, c)) p.put(4, c, p.valor(2, c));  // copiar y pegar la fila 2 en la 4
-  e.ctx.__r = p.getRange(4, 1, 1, 18); e.run('alEditar({ range: __r })');
-  assert.equal(p.valor(4, 19), 3);
-  assert.equal(p.valor(2, 19), 1, 'la original conserva el suyo');
+  editar(2, 7, 'Uno'); editar(3, 7, 'Dos');
+  assert.deepEqual([p.valor(2, 20), p.valor(3, 20)], [1, 2]);
+  for (let c = 1; c <= 19; c++) if (p.cell(2, c)) p.put(4, c, p.valor(2, c));  // copiar y pegar la fila 2 en la 4
+  e.ctx.__r = p.getRange(4, 1, 1, 19); e.run('alEditar({ range: __r })');
+  assert.equal(p.valor(4, 20), 3);
+  assert.equal(p.valor(2, 20), 1, 'la original conserva el suyo');
   p.deleteRow(4);
-  editar(4, 6, 'Cuatro');
-  assert.equal(p.valor(4, 19), 4, 'el 3 no se reutiliza');
+  editar(4, 7, 'Cuatro');
+  assert.equal(p.valor(4, 20), 4, 'el 3 no se reutiliza');
 });
 
 test('Abonos: el abono de la factura convierte en Abonada la fila de su pieza; corregir el "ID pieza" en Líneas RM la mueve', () => {
   const e = entorno({ 'fra.pdf': facturaRaw(), 'fra2.pdf': facturaRaw() });
   ['FRA', 'FRAP', 'ENT', 'PROC'].forEach(id => e.mkFolder(id, id));
   const p = e.ss.getSheetByName('Piezas'), ab = e.ss.getSheetByName('Abonos'), l = e.ss.getSheetByName('Líneas RM');
-  p.put(2, 4, '443645'); p.put(2, 5, 'VARTAA8'); p.put(2, 6, 'A8 AGM'); p.put(2, 10, 130.10); p.put(2, 2, true);
-  e.ctx.__r = p.getRange(2, 2); e.run('alEditar({ range: __r })');
+  p.put(2, 5, '443645'); p.put(2, 6, 'VARTAA8'); p.put(2, 7, 'A8 AGM'); p.put(2, 11, 130.10); p.put(2, 3, true);
+  e.ctx.__r = p.getRange(2, 3); e.run('alEditar({ range: __r })');
   // Otra pieza pedida del albarán 439139, con otra referencia y otro importe: el abono WALKE80477 no se le asigna solo
-  p.put(3, 4, '439139'); p.put(3, 5, 'OTRA'); p.put(3, 6, 'ABRAZADERA'); p.put(3, 10, 7); p.put(3, 2, true);
-  e.ctx.__r = p.getRange(3, 2); e.run('alEditar({ range: __r })');
+  p.put(3, 5, '439139'); p.put(3, 6, 'OTRA'); p.put(3, 7, 'ABRAZADERA'); p.put(3, 11, 7); p.put(3, 3, true);
+  e.ctx.__r = p.getRange(3, 3); e.run('alEditar({ range: __r })');
   subir(e, ['fra.pdf'], 'FRA');
   e.run('procesarFacturasRM()');
   const filas = () => [2, 3, 4, 5].map(r => [ab.valor(r, 7), ab.valor(r, 5), ab.valor(r, 10)]).filter(f => f[1]);
@@ -1102,8 +1102,8 @@ test('Abonos: filas insertadas encima de la tabla o dentro se quitan; matrícula
   ab.insertRowsBefore(2, 1);
   e.ctx.__e = { changeType: 'INSERT_ROW', source: e.ss }; e.run('alCambiar(__e)');
   assert.equal(ab.valor(2, 7), 'DAYCO5PK1090', 'la tabla se rehace sin el hueco');
-  p.put(2, 4, '100'); p.put(2, 5, 'AAA'); p.put(2, 6, 'Pieza'); p.put(2, 10, 10); p.put(2, 2, true);
-  e.ctx.__r = p.getRange(2, 2); e.run('alEditar({ range: __r })');
+  p.put(2, 5, '100'); p.put(2, 6, 'AAA'); p.put(2, 7, 'Pieza'); p.put(2, 11, 10); p.put(2, 3, true);
+  e.ctx.__r = p.getRange(2, 3); e.run('alEditar({ range: __r })');
   assert.deepEqual([2, 3, 4].map(r => ab.valor(r, 7)), ['AAA', 'DAYCO5PK1090', '']);
 });
 

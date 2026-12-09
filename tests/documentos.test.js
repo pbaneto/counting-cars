@@ -386,7 +386,7 @@ test('pieza comprada fuera de RM escrita en Piezas: crea su albarán (Otros, M-0
   assert.deepEqual([alb['Proveedor'], alb['Matrícula'], alb['Nº trabajo']], ['Otros', '2500FGJ', '0FGJ-1'], 'trabajo del coche, como un albarán a mano');
   const fa = e.run(`leerTabla_('Albaranes').filas.find(f => f.v['Nº albarán'] === 'M-0001').fila`);
   assert.equal(e.ss.getSheetByName('Albaranes').cell(fa, e.run(`leerTabla_('Albaranes').map['Precio con IVA']`)).f,
-    `=ROUND(SUMIFS(Piezas!$${e.run(`letras_('Piezas')['Precio con IVA']`)}:$${e.run(`letras_('Piezas')['Precio con IVA']`)},Piezas!$D:$D,"M-0001"),2)`);
+    `=ROUND(SUMIFS(Piezas!$${e.run(`letras_('Piezas')['Precio con IVA']`)}:$${e.run(`letras_('Piezas')['Precio con IVA']`)},Piezas!$E:$E,"M-0001"),2)`);
   // El montaje, en el mismo albarán (con su nº, sin matrícula): no crea otro
   const r2 = r1 + 1, antes = filas(e, 'Albaranes').length;
   escribir(r2, { 'Nº albarán': 'M-0001', 'Descripción': 'Montaje y equilibrado', 'Cantidad': 1, 'Precio con IVA': 60.5 });
@@ -442,30 +442,35 @@ test('pieza comprada fuera de RM escrita en Piezas: crea su albarán (Otros, M-0
   sinErrores(e);
 });
 
-test('migración 25.0.0: Piezas gana Mes (del albarán) al principio; Origen y Abonada a mano, ocultas; sin perder datos', () => {
+test('migración 26.0.0: Piezas gana Fecha; una pieza escrita con la hoja sin actualizar se procesa (albarán, precios, ID)', () => {
   const e = entorno(), pz = e.ss.getSheetByName('Piezas');
   e.run('repararFormulas(); sincronizarPiezas_()');
   const antes = filas(e, 'Piezas');
-  // Piezas como en la 24.2.0
-  const viejas = ['Reembolso', 'Matrícula', 'Nº albarán', 'Referencia pieza', 'Descripción', 'Marca', 'Cantidad', 'Precio unitario con IVA', 'Precio sin IVA',
-    'Precio con IVA', 'Abonada a mano', 'Proveedor', 'Origen', 'Avisos', 'Precio base', 'Dto', 'Fecha reembolso', 'ID'];
+  // Piezas como en la 25.0.0
+  const viejas = ['Mes', 'Reembolso', 'Matrícula', 'Nº albarán', 'Referencia pieza', 'Descripción', 'Marca', 'Cantidad', 'Precio unitario con IVA', 'Precio sin IVA',
+    'Precio con IVA', 'Proveedor', 'Avisos', 'Origen', 'Abonada a mano', 'Precio base', 'Dto', 'Fecha reembolso', 'ID'];
   const actual = plano(e.run(`ESQUEMA['Piezas'].cabeceras`)), g = new Map();
   pz.grid.forEach((v, k) => { const [r, c] = k.split(',').map(Number), i = viejas.indexOf(actual[c - 1]); if (i >= 0) g.set(r + ',' + (i + 1), v); });
   pz.grid = g;
   viejas.forEach((h, i) => pz.put(1, i + 1, h));
-  e.run(`PropertiesService.getScriptProperties().setProperty('VERSION_HOJA', '24.2.0'); reiniciarCaches_(); actualizarHoja_(false)`);
+  // Pieza escrita a mano antes de que la hoja se pusiera al día: el código nuevo editaba con la columna Mes que no estaba
+  const r = antes.length + 2, col = h => viejas.indexOf(h) + 1;
+  [['Matrícula', '2500FGJ'], ['Descripción', 'Whatercooler'], ['Cantidad', 1], ['Precio unitario con IVA', 242], ['Proveedor', 'Otros']].forEach(([h, v]) => pz.put(r, col(h), v));
+  e.run(`PropertiesService.getScriptProperties().setProperty('VERSION_HOJA', '25.0.0'); reiniciarCaches_()`);
+  e.ctx.__r = pz.getRange(r, col('Precio unitario con IVA')); e.run('alEditar({ range: __r })');
+  sinErrores(e);
+  assert.equal(e.run(`PropertiesService.getScriptProperties().getProperty('VERSION_HOJA')`), e.run('VERSION'), 'al editar, la hoja se pone al día antes');
   assert.deepEqual(plano(e.run(`leerTabla_('Piezas').valores[0]`)), actual);
   const despues = filas(e, 'Piezas');
-  assert.deepEqual(despues.map(x => Object.assign({}, x, { 'Mes': '' })), antes.map(x => Object.assign({}, x, { 'Mes': '' })), 'cada dato bajo su cabecera');
-  assert.deepEqual(despues.map(x => [x['Nº albarán'], x['Mes']]), [['553445', 'nov'], ['553445', 'nov'], ['553445', 'nov'], ['58122', 'nov'], ['553468', 'nov']]);
-  assert.deepEqual(pz.ocultas.slice().sort((a, b) => a - b), [14, 15, 16, 17, 18, 19], 'Origen, Abonada a mano, Precio base, Dto, Fecha reembolso e ID');
-  // Cambiar la fecha de un albarán cambia el Mes de sus piezas
-  const alb = e.ss.getSheetByName('Albaranes'), A = plano(e.run(`leerTabla_('Albaranes').map`));
-  const fila = 2 + filas(e, 'Albaranes').findIndex(x => x['Nº albarán'] === '553468');
-  alb.put(fila, A['Fecha albarán'], e.run(`aFecha_('2026-12-02')`));
-  e.ctx.__r = alb.getRange(fila, A['Fecha albarán']); e.run('alEditar({ range: __r })');
-  assert.equal(filas(e, 'Piezas').find(x => x['Nº albarán'] === '553468')['Mes'], 'dic');
-  sinErrores(e);
+  const sinFecha = x => Object.assign({}, x, { 'Fecha': '', 'Fecha reembolso': '' });  // Abonos pone la de solicitud a las pedidas sin ella
+  assert.deepEqual(despues.slice(0, antes.length).map(sinFecha), antes.map(sinFecha), 'cada dato bajo su cabecera');
+  const fechas = plano(e.run(`(() => { const a = datosAlbaranes_(); return leerTabla_('Piezas').filas.slice(0, ${antes.length}).map(f => [aISO_(f.v['Fecha']), a[normAlbaran(f.v['Nº albarán'])].fecha, f.v['Mes']]); })()`));
+  assert.ok(fechas.every(([f, alb, mes]) => f && f === alb && mes === 'nov'), 'Fecha: la de su albarán; Mes: el de la fecha');
+  const nueva = despues[antes.length];
+  assert.equal(nueva['Nº albarán'], 'M-0001', 'su albarán');
+  assert.ok(filas(e, 'Albaranes').some(x => x['Nº albarán'] === 'M-0001' && x['Proveedor'] === 'Otros'));
+  assert.ok(Math.abs(nueva['Precio sin IVA'] - 200) < 1e-9 && nueva['Precio con IVA'] === 242, 'precios desde el unitario con IVA');
+  assert.ok(nueva['ID'] !== '' && e.run(`aISO_(leerTabla_('Piezas').filas[${antes.length}].v['Fecha'])`) === e.run('hoyISO_()'), 'ID y fecha de hoy');
 });
 
 test('hoja en español: fórmulas con ";"', () => {

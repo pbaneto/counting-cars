@@ -45,6 +45,8 @@ function alEditar(e) {
     if (!lock.tryLock(20000)) { toast_('Counting Cars está ocupado con otro proceso. Repite la edición en un momento.', '⚠'); return; }
     crono.paso('esperar bloqueo');
     try {
+      // Código nuevo y hoja sin actualizar (nadie la ha abierto desde clasp push): primero se pone al día.
+      if (actualizarHoja_(false)) toast_(`Hoja actualizada a la versión ${VERSION}.`);
       const r0 = e.range.getRow(), n = Math.min(e.range.getNumRows(), 300), c0 = e.range.getColumn(), nc = e.range.getNumColumns();
       if (nombre === HOJA.ALB) editarAlbaranes_(r0, n, c0, nc);
       else if (nombre === HOJA.TRAB) editarTrabajos_(r0, n, c0, nc);
@@ -162,7 +164,6 @@ function editarAlbaranes_(r0, n, c0, nc) {
     else if (!tabCoches_().filas.some(f => normPlate(f.v['Matrícula']) === plate)) toast_(`La matrícula ${plate} no está en la pestaña Coches.`, '⚠ Matrícula desconocida', 8);
   }
   if (tocaAbonos) { sincronizarPiezas_(); SpreadsheetApp.flush(); actualizarInformeAbonos_(); }
-  else if (tocada_(tab, 'Fecha albarán', c0, nc)) sincronizarPiezas_();  // el Mes de sus piezas
 }
 
 function editarTrabajos_(r0, n, c0, nc) {
@@ -238,6 +239,7 @@ function editarPiezas_(r0, n, c0, nc) {
     // Pieza comprada fuera de RM: se escriben la matrícula y el precio con IVA, y el albarán se crea solo (albaranDePiezas_).
     const matEscrita = normPlate(tocada_(tab, 'Matrícula', c0, nc) ? g('Matrícula') : '');
     if (filaConDatos_(vals)) avisarColumnaAutomatica_(tab, asegurarFila_(tab, r, formulasFila), c0, nc);
+    if (filaConDatos_(vals) && g('Fecha') === '') set('Fecha', aFecha_(hoy));
     const v = {};
     Object.keys(tab.map).forEach(h => { v[h] = g(h); });
     const precios = preciosPieza(v, Object.keys(tab.map).filter(h => tocada_(tab, h, c0, nc)), cfgNum_('IVA'));

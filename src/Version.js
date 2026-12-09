@@ -18,18 +18,21 @@ const PROP_DISENO_PENDIENTE_ = 'DISENO_PENDIENTE';
  * versión guardada en la hoja impide que vuelva a hacer falta.
  */
 const MIGRACIONES = {
-  // Piezas: columna Mes al principio (de la fecha del albarán); Origen y Abonada a mano pasan a las ocultas del final.
-  '25.0.0': () => {
+  // Piezas: columna Fecha detrás de Mes (la del albarán en las que ya hay). Y las piezas escritas mientras la hoja estaba
+  // sin actualizar (alEditar falló: aún no había columna Mes) se procesan ahora: albarán, precios, ID.
+  '26.0.0': () => {
     const sh = hoja_(HOJA.PIEZAS);
-    if (String(sh.getRange(1, 1).getValue()).trim() !== 'Mes') {
+    if (String(sh.getRange(1, 2).getValue()).trim() !== 'Fecha') {
       sinFiltro_(sh);
-      sh.insertColumnBefore(1);
-      sh.getRange(1, 1).setValue('Mes');
+      sh.insertColumnBefore(2);
+      sh.getRange(1, 2).setValue('Fecha');
     }
     reordenarColumnas_(HOJA.PIEZAS);
     _letras = {};
-    sincronizarPiezas_();
     formulasAlbaranesManuales_();
+    const tab = leerTabla_(HOJA.PIEZAS), ancho = anchoTabla_(tab);
+    tab.filas.filter(f => String(f.v['ID'] == null ? '' : f.v['ID']).trim() === '').forEach(f => editarPiezas_(f.fila, 1, 1, ancho));
+    sincronizarPiezas_();
   },
 };
 

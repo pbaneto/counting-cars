@@ -110,20 +110,20 @@ function formulaAlbaranManual_(num) {
   return loc_(`=ROUND(SUMIFS(${col('Precio con IVA')},${col('Nº albarán')},"${String(num).replace(/"/g, '""')}"),2)`);
 }
 
-/** {nº albarán: {fila, matricula, proveedor, mes}} de los albaranes de Albaranes. */
+/** {nº albarán: {fila, matricula, proveedor, fecha (ISO)}} de los albaranes de Albaranes. */
 function datosAlbaranes_(tabAlb) {
   const out = {};
   (tabAlb || leerTabla_(HOJA.ALB)).filas.forEach(f => {
     const n = normAlbaran(f.v['Nº albarán']);
     const fecha = aISO_(f.v['Fecha albarán']);
-    if (n) out[n] = { fila: f.fila, matricula: normPlate(f.v['Matrícula']), proveedor: String(f.v['Proveedor'] || '').trim(), mes: fecha ? mesDe(fecha) : '' };
+    if (n) out[n] = { fila: f.fila, matricula: normPlate(f.v['Matrícula']), proveedor: String(f.v['Proveedor'] || '').trim(), fecha };
   });
   return out;
 }
 
 /**
- * Pone al día columnas de Piezas que son valores (no fórmulas, para poder escribirlas a mano): Mes (de la fecha del
- * albarán), Matrícula y Proveedor = los de su albarán (si está en Albaranes y los tiene), Precio con IVA = sin IVA × (1 + IVA) y Precio
+ * Pone al día columnas de Piezas que son valores (no fórmulas, para poder escribirlas a mano): Fecha (si está vacía,
+ * la del albarán), Mes (el de Fecha), Matrícula y Proveedor = los de su albarán (si está en Albaranes y los tiene), Precio con IVA = sin IVA × (1 + IVA) y Precio
  * unitario con IVA = con IVA ÷ cantidad. Se llama
  * tras escanear y tras editar Piezas, Albaranes o Trabajos. Una sola escritura por columna, y sólo si algo cambia.
  * Con tabP y alb ya leídos no lee nada (editarPiezas_: en Sheets, leer después de escribir espera al recálculo).
@@ -133,7 +133,7 @@ function sincronizarPiezas_(tabP, alb) {
   if (!tabP.filas.length) return 0;
   alb = alb || datosAlbaranes_();
   const iva = cfgNum_('IVA'), desde = tabP.fc + 1, hasta = Math.max(...tabP.filas.map(f => f.fila));
-  const hs = ['Mes', 'Matrícula', 'Proveedor', 'Precio con IVA', 'Precio unitario con IVA'], cols = {}, cambios = {};
+  const hs = ['Mes', 'Fecha', 'Matrícula', 'Proveedor', 'Precio con IVA', 'Precio unitario con IVA'], cols = {}, cambios = {};
   hs.forEach(h => {
     cambios[h] = 0;
     cols[h] = [];
@@ -142,7 +142,8 @@ function sincronizarPiezas_(tabP, alb) {
   tabP.filas.forEach(f => {
     const i = f.fila - desde, a = alb[normAlbaran(f.v['Nº albarán'])] || {}, sin = parseNumber(f.v['Precio sin IVA']);
     const con = Number.isFinite(sin) ? round2(sin * (1 + iva)) : f.v['Precio con IVA'], cant = cantidadPieza_(f.v);
-    const nuevo = { 'Mes': a.mes || f.v['Mes'], 'Matrícula': a.matricula || normPlate(f.v['Matrícula']), 'Proveedor': a.proveedor || f.v['Proveedor'], 'Precio con IVA': con,
+    const propia = aISO_(f.v['Fecha']), fecha = propia || a.fecha || '';
+    const nuevo = { 'Mes': fecha ? mesDe(fecha) : f.v['Mes'], 'Fecha': propia || !fecha ? f.v['Fecha'] : aFecha_(fecha), 'Matrícula': a.matricula || normPlate(f.v['Matrícula']), 'Proveedor': a.proveedor || f.v['Proveedor'], 'Precio con IVA': con,
       'Precio unitario con IVA': Number.isFinite(sin) ? round2(con / cant) : f.v['Precio unitario con IVA'] };
     hs.forEach(h => { if (nuevo[h] !== cols[h][i][0]) { cols[h][i][0] = nuevo[h]; f.v[h] = nuevo[h]; cambios[h]++; } });
   });
