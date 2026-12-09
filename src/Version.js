@@ -18,24 +18,15 @@ const PROP_DISENO_PENDIENTE_ = 'DISENO_PENDIENTE';
  * versión guardada en la hoja impide que vuelva a hacer falta.
  */
 const MIGRACIONES = {
-  // Líneas documento: Precio cliente (por unidad) pasa a «Precio cliente unitario»; detrás, Precio cliente = cantidad ×
-  // unitario, y Precio cliente + IVA pasa a ser de la línea entera. Fuera Base línea y Total línea (ocultas).
-  '22.0.0': () => {
-    const sh = hoja_(HOJA.LDOC), fc = ESQUEMA['Líneas documento'].filaCabecera;
-    const cab = () => sh.getRange(fc, 1, 1, Math.max(sh.getLastColumn(), 1)).getValues()[0].map(x => String(x).trim());
-    if (cab().indexOf('Precio cliente unitario') < 0) {
-      sinFiltro_(sh);
-      const u = cab().indexOf('Precio cliente') + 1;
-      sh.getRange(fc, u).setValue('Precio cliente unitario');
-      sh.insertColumnBefore(u + 1);
-      sh.getRange(fc, u + 1).setValue('Precio cliente');
-      ['Total línea', 'Base línea'].forEach(h => { const c = cab().indexOf(h); if (c >= 0) sh.deleteColumn(c + 1); });
-    }
-    delete _letras[HOJA.LDOC];
-    const ld = leerTabla_(HOJA.LDOC), filas = ld.libre - ld.fc - 1;
-    if (filas > 0) Object.keys(FORMULAS[HOJA.LDOC]).forEach(h => sh.getRange(ld.fc + 1, ld.map[h], filas, 1).clearContent());
-    const pres = leerTabla_(HOJA.PRES);
-    pres.filas.filter(x => String(x.v['Nº']).trim()).forEach(x => actualizarFila_(pres, x.fila, formulasTotales_(x.fila)));
+  // Piezas: Matrícula y Precio descontado con IVA dejan de ser fórmulas (no se podía escribir en ellas): pasan a valores
+  // que pone sincronizarPiezas_.
+  '23.0.0': () => {
+    const tabP = leerTabla_(HOJA.PIEZAS);
+    if (!tabP.filas.length) return;
+    const n = tabP.filas[tabP.filas.length - 1].fila - tabP.fc;
+    sinFiltro_(tabP.sh);
+    ['Matrícula', 'Precio descontado con IVA'].forEach(h => { const r = tabP.sh.getRange(tabP.fc + 1, tabP.map[h], n, 1); r.setValues(r.getValues()); });
+    sincronizarPiezas_();
   },
 };
 

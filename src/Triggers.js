@@ -160,7 +160,7 @@ function editarAlbaranes_(r0, n, c0, nc) {
     if (anadirCoche_(tabCoches_(), plate)) toast_(`${plate} añadida a la pestaña Coches: rellena allí el cliente y el coche.`, '🚗 Coche nuevo', 8);
     else if (!tabCoches_().filas.some(f => normPlate(f.v['Matrícula']) === plate)) toast_(`La matrícula ${plate} no está en la pestaña Coches.`, '⚠ Matrícula desconocida', 8);
   }
-  if (tocaAbonos) { SpreadsheetApp.flush(); actualizarInformeAbonos_(); }
+  if (tocaAbonos) { sincronizarPiezas_(); SpreadsheetApp.flush(); actualizarInformeAbonos_(); }
 }
 
 function editarTrabajos_(r0, n, c0, nc) {
@@ -202,7 +202,7 @@ function editarTrabajos_(r0, n, c0, nc) {
     if (anadirCoche_(coches, plate)) toast_(`${plate} añadida a la pestaña Coches: rellena allí el cliente y el coche.`, '🚗 Coche nuevo', 8);
     else if (!coches.filas.some(f => normPlate(f.v['Matrícula']) === plate)) toast_(`La matrícula ${plate} no está en la pestaña Coches.`, '⚠ Matrícula desconocida', 8);
   }
-  if (tocaAbonos) { SpreadsheetApp.flush(); actualizarInformeAbonos_(); }
+  if (tocaAbonos) { sincronizarPiezas_(); SpreadsheetApp.flush(); actualizarInformeAbonos_(); }
 }
 
 /**
@@ -226,24 +226,23 @@ function editarPiezas_(r0, n, c0, nc) {
   }
   crono.paso(`leer fórmulas de ${editadas.length} fila(s)`);
   const paraAbonos = leerParaAbonos_(tab, crono);  // con la tabla de Piezas ya leída; se mantiene al día abajo
+  const plateDe = matriculaPorAlbaran_();
+  crono.paso('matrículas de Albaranes');
 
   editadas.forEach(({ r, vals, formulas: formulasFila }) => {
     const fila = tab.filas.find(f => f.fila === r);
     const g = h => vals[tab.map[h] - 1];
     const set = (h, v) => { sinFiltro_(tab.sh); tab.sh.getRange(r, tab.map[h]).setValue(v); vals[tab.map[h] - 1] = v; if (fila) fila.v[h] = v; };
-    // Pieza comprada fuera de RM: se escriben la matrícula y el precio con IVA encima de sus columnas automáticas (antes
-    // de que asegurarFila_ vuelva a poner sus fórmulas) y el albarán se crea solo (albaranDePiezas_).
-    const escrita = h => (tocada_(tab, h, c0, nc) && !formulasFila[tab.map[h] - 1] ? g(h) : '');
+    // Pieza comprada fuera de RM: se escriben la matrícula y el precio con IVA, y el albarán se crea solo (albaranDePiezas_).
+    const escrita = h => (tocada_(tab, h, c0, nc) ? g(h) : '');
     const matEscrita = normPlate(escrita('Matrícula')), conIva = parseNumber(escrita('Precio descontado con IVA'));
-    if (filaConDatos_(vals)) {
-      const puestas = asegurarFila_(tab, r, formulasFila).filter(h => !(h === 'Matrícula' && matEscrita) && !(h === 'Precio descontado con IVA' && Number.isFinite(conIva)));
-      avisarColumnaAutomatica_(tab, puestas, c0, nc);
-    }
-    if (Number.isFinite(conIva)) set('Precio descontado sin IVA', conIva / (1 + cfgNum_('IVA')));  // sin redondear: la fórmula con IVA da lo escrito
+    if (filaConDatos_(vals)) avisarColumnaAutomatica_(tab, asegurarFila_(tab, r, formulasFila), c0, nc);
+    // Sin redondear: así el con IVA que calcula sincronizarPiezas_ es lo escrito.
+    if (Number.isFinite(conIva) && (!tocada_(tab, 'Precio descontado sin IVA', c0, nc) || g('Precio descontado sin IVA') === '')) set('Precio descontado sin IVA', conIva / (1 + cfgNum_('IVA')));
     let num = normAlbaran(g('Nº albarán'));
     if (matEscrita && !num) { num = siguienteAlbaranManual_(); set('Nº albarán', num); }
     if (String(g('Nº albarán')) !== num) { tab.sh.getRange(r, tab.map['Nº albarán']).setNumberFormat('@'); set('Nº albarán', num); }
-    if (matEscrita) albaranDePiezas_(num, matEscrita);
+    if (matEscrita) { const m = albaranDePiezas_(num, matEscrita); if (m) plateDe[num] = m; }
     else if (num && tocada_(tab, 'Nº albarán', c0, nc) && !leerTabla_(HOJA.ALB).filas.some(f => normAlbaran(f.v['Nº albarán']) === num))
       toast_(`El albarán ${num} no está en Albaranes: escribe también la matrícula de la pieza y se crea solo.`, '⚠ Falta la matrícula', 8);
 
@@ -256,6 +255,8 @@ function editarPiezas_(r0, n, c0, nc) {
     if (!g('Origen') && (num || g('Descripción') || g('Precio descontado sin IVA') !== '')) set('Origen', 'Manual');
   });
   crono.paso(`revisar ${editadas.length} fila(s) editada(s)`);
+  sincronizarPiezas_(tab, plateDe);
+  crono.paso('matrícula y precio con IVA');
   escribirAbonos_(paraAbonos);
   crono.paso('Abonos');
   SpreadsheetApp.flush();

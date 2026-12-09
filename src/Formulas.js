@@ -72,11 +72,6 @@ const FORMULAS = {
   },
 
   'Piezas': {
-    'Matrícula': r => {
-      const p = letras_(HOJA.PIEZAS), a = letras_(HOJA.ALB);
-      return `=IF(${p['Nº albarán']}${r}="","",IFERROR(INDEX(Albaranes!$${a['Matrícula']}:$${a['Matrícula']},MATCH(${p['Nº albarán']}${r},Albaranes!$${a['Nº albarán']}:$${a['Nº albarán']},0)),""))`;
-    },
-    'Precio descontado con IVA': r => { const p = letras_(HOJA.PIEZAS); return `=IF(${p['Precio descontado sin IVA']}${r}="","",ROUND(${p['Precio descontado sin IVA']}${r}*(1+IVA),2))`; },
     'Proveedor': r => {
       const p = letras_(HOJA.PIEZAS), a = letras_(HOJA.ALB);
       return `=IF(${p['Nº albarán']}${r}="","",IFERROR(INDEX(Albaranes!$${a['Proveedor']}:$${a['Proveedor']},MATCH(${p['Nº albarán']}${r},Albaranes!$${a['Nº albarán']}:$${a['Nº albarán']},0)),""))`;

@@ -39,6 +39,7 @@ function procesarAlbaranes() {
     // Volver a procesar es seguro: un albarán ya guardado lleva el enlace a su PDF y se reconoce como ya registrado.
     if (!fallo) {
       try {
+        sincronizarPiezas_();
         if (ctx.tocaAbonos) actualizarInformeAbonos_(ctx.piezas);
         ordenarAlbaranes_();
         SpreadsheetApp.flush();

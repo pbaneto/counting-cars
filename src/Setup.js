@@ -422,7 +422,7 @@ function panelResumenTrabajos_(sh, n, l, fc) {
 function formatoPiezas_() {
   const sh = hoja_(HOJA.PIEZAS), n = ESQUEMA['Piezas'].filasFormato, l = letras_(HOJA.PIEZAS);
   colFmt_(sh, 'Reembolso', n, { ancho: 85 });
-  colFmt_(sh, 'Matrícula', n, { gris: true, ancho: 100 });
+  colFmt_(sh, 'Matrícula', n, { blanco: true, ancho: 100 });
   colFmt_(sh, 'Nº albarán', n, { fmt: FMT.texto, ancho: 95 });
   colFmt_(sh, 'Referencia pieza', n, { ancho: 150 });
   colFmt_(sh, 'Descripción', n, { ancho: 300 });
@@ -431,7 +431,7 @@ function formatoPiezas_() {
   colFmt_(sh, 'Precio base', n, { fmt: FMT.euro, ancho: 100 });
   colFmt_(sh, 'Dto', n, { fmt: FMT.pct, ancho: 100 });
   colFmt_(sh, 'Precio descontado sin IVA', n, { fmt: FMT.euro, ancho: 130 });
-  colFmt_(sh, 'Precio descontado con IVA', n, { fmt: FMT.euro, gris: true, ancho: 130 });
+  colFmt_(sh, 'Precio descontado con IVA', n, { fmt: FMT.euro, blanco: true, ancho: 130 });
   colFmt_(sh, 'Fecha reembolso', n, { fmt: FMT.fecha, ancho: 110 });
   colFmt_(sh, 'Abonada a mano', n, { fmt: FMT.fecha, validacion: fechaValidacion_(), ancho: 110 });
   colFmt_(sh, 'Proveedor', n, { gris: true, ancho: 85 });
