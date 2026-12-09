@@ -519,12 +519,12 @@ function formatoLineasDoc_() {
   cf('Cantidad', { blanco: true });
   cf('Precio original', { fmt: FMT.euro, gris: true });
   cf('Precio original + IVA', { fmt: FMT.euro, gris: true });
-  cf('Mi descuento', { fmt: FMT.pct, gris: true });
   cf('Mi precio', { fmt: FMT.euro, gris: true });
   cf('Mi precio + IVA', { fmt: FMT.euro, gris: true });
-  cf('IVA', { fmt: FMT.euro, gris: true });
   cf('Precio cliente', { fmt: FMT.euro, blanco: true });
-  cf('Total', { fmt: FMT.euro, gris: true });
+  cf('Precio cliente + IVA', { fmt: FMT.euro, gris: true });
+  cf('ID pieza', { fmt: FMT.texto, gris: true });
+  ocultarColumnas_(sh);
   panelTotalesDocumento_(sh, letras_(HOJA.LDOC), fc);
   ajustarAnchosLineas_(sh);
 }
@@ -534,11 +534,11 @@ function formatoLineasDoc_() {
  * documento). Con el ajuste de texto puesto, el autoajuste parte los títulos en dos líneas en vez de ensanchar la columna.
  */
 function ajustarAnchosLineas_(sh) {
-  const n = ESQUEMA['Líneas documento'].cabeceras.length;
+  const n = ESQUEMA['Líneas documento'].visibles;
   sh.getRange(filaCab_(HOJA.LDOC), 1, 1, n).setWrap(false);
   sh.autoResizeColumns(1, n);
   // El autoajuste a veces deja el título (en negrita) cortado: nunca más estrecha que su título.
-  ESQUEMA['Líneas documento'].cabeceras.forEach((h, i) => {
+  ESQUEMA['Líneas documento'].cabeceras.slice(0, n).forEach((h, i) => {
     const minimo = Math.ceil(h.length * 8 + 24);
     if (sh.getColumnWidth(i + 1) < minimo) sh.setColumnWidth(i + 1, minimo);
   });
@@ -547,13 +547,15 @@ function ajustarAnchosLineas_(sh) {
 /**
  * Encima de la cabecera de «Líneas documento»: base, IVA y total de las filas visibles, y la pestaña se abre con sólo
  * las líneas de un documento a la vista (mostrarLineas_), así que son los totales de ese documento.
- * Va en las columnas A-C: Presupuestos suma el IVA de la columna entera filtrando por el Nº de la columna A, y un
- * número aquí nunca coincide con un Nº de documento.
+ * Igual que totalesDocumento: base = Σ cantidad × precio cliente, total = Σ cantidad × (precio cliente + IVA), IVA = la
+ * diferencia.
  */
 function panelTotalesDocumento_(sh, l, fc) {
-  // SUBTOTAL(109) no cuenta las filas ocultas: sólo suma las del documento abierto.
-  const suma = h => `=SUBTOTAL(109,$${l[h]}$${fc + 1}:$${l[h]})`;
-  const cols = [['Total sin IVA', '=C2-B2'], ['IVA', suma('IVA')], ['Total con IVA', suma('Total')]];
+  // SUBTOTAL(103) de cada fila vale 1 si se ve (las filas de los otros documentos están ocultas).
+  const desde = fc + 1, rango = h => `$${l[h]}$${desde}:$${l[h]}`;
+  const visibles = `SUBTOTAL(103,OFFSET($${l['Nº documento']}$${desde},ROW(${rango('Nº documento')})-${desde},0))`;
+  const suma = h => `=SUMPRODUCT(${visibles},IFERROR(ROUND(${rango('Cantidad')}*${rango(h)},2),0))`;
+  const cols = [['Total sin IVA', suma('Precio cliente')], ['IVA', '=C2-A2'], ['Total con IVA', suma('Precio cliente + IVA')]];
   sh.getRange(1, 1, fc - 1, sh.getMaxColumns()).breakApart().clearContent().clearFormat().clearDataValidations();
   sh.getRange(1, 1, 1, cols.length).setValues([cols.map(c => c[0])])
     .setBackground(colorCab_(sh.getName())).setFontColor('#ffffff').setFontWeight('bold').setHorizontalAlignment('center');

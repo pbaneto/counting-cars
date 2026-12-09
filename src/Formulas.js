@@ -97,17 +97,9 @@ const FORMULAS = {
 
   'Líneas documento': {
     'Precio original + IVA': r => { const P = `${letras_(HOJA.LDOC)['Precio original']}${r}`; return `=IF(${P}="","",ROUND(${P}*(1+IVA),2))`; },
-    'Mi precio': r => {
-      const l = letras_(HOJA.LDOC), P = `${l['Precio original']}${r}`;
-      return `=IF(${P}="","",ROUND(${P}*(1-N(${l['Mi descuento']}${r})),2))`;
-    },
     'Mi precio + IVA': r => { const M = `${letras_(HOJA.LDOC)['Mi precio']}${r}`; return `=IF(${M}="","",ROUND(${M}*(1+IVA),2))`; },
-    // Total de la línea (lo que paga el cliente, IVA incluido) e IVA que va dentro. Igual que totalLinea e ivaLinea.
-    'Total': r => {
-      const l = letras_(HOJA.LDOC), C = `${l['Cantidad']}${r}`, P = `${l['Precio cliente']}${r}`;
-      return `=IF(OR(${C}="",${P}=""),"",ROUND(${C}*${P},2))`;
-    },
-    'IVA': r => { const T = `${letras_(HOJA.LDOC)['Total']}${r}`; return `=IF(${T}="","",ROUND(${T}-${T}/(1+IVA),2))`; },
+    // Igual que precioIvaLinea.
+    'Precio cliente + IVA': r => { const P = `${letras_(HOJA.LDOC)['Precio cliente']}${r}`; return `=IF(${P}="","",ROUND(${P}*(1+IVA),2))`; },
   },
 
   'Líneas RM': {

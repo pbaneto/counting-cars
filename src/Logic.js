@@ -529,29 +529,37 @@ function fraccionDto(v) {
   return n > 1 ? n / 100 : n;
 }
 
-/** Total de una línea, IVA incluido: cantidad × precio cliente, a 2 decimales. */
-function totalLinea(l) {
+/** Precio cliente + IVA por unidad, a 2 decimales (igual que la columna de la hoja). */
+function precioIvaLinea(l, iva) {
+  const p = parseNumber(l.precioCliente);
+  return Number.isFinite(p) ? round2(p * (1 + iva)) : 0;
+}
+
+/** Base de una línea: cantidad × precio cliente (sin IVA). */
+function baseLinea(l) {
   const c = parseNumber(l.cantidad), p = parseNumber(l.precioCliente);
   return Number.isFinite(c) && Number.isFinite(p) ? round2(c * p) : 0;
 }
 
-/** IVA que va dentro del total de la línea, a 2 decimales (igual que la columna IVA de la hoja). */
-function precioSinIvaLinea(l, iva) {
-  const p = parseNumber(l.precioCliente);
-  return Number.isFinite(p) ? round2(p / (1 + iva)) : 0;
+/** Total de una línea, IVA incluido: cantidad × (precio cliente + IVA). */
+function totalLinea(l, iva) {
+  const c = parseNumber(l.cantidad);
+  return Number.isFinite(c) ? round2(c * precioIvaLinea(l, iva)) : 0;
 }
-function ivaLinea(l, iva) { const t = totalLinea(l); return round2(t - t / (1 + iva)); }
 
-/** Totales de un documento: total = suma de los totales de las líneas; IVA = suma del de cada línea; base = la diferencia. */
+function ivaLinea(l, iva) { return round2(totalLinea(l, iva) - baseLinea(l)); }
+
+/** Totales de un documento: sumas de las bases y de los totales con IVA de sus líneas; el IVA es la diferencia. */
 function totalesDocumento(lineas, iva) {
-  const total = round2(lineas.reduce((s, l) => s + totalLinea(l), 0));
-  const cuota = round2(lineas.reduce((s, l) => s + ivaLinea(l, iva), 0));
-  return { base: round2(total - cuota), iva: cuota, total };
+  const base = round2(lineas.reduce((s, l) => s + baseLinea(l), 0));
+  const total = round2(lineas.reduce((s, l) => s + totalLinea(l, iva), 0));
+  return { base, iva: round2(total - base), total };
 }
 
 /**
- * Líneas de un presupuesto a partir de un trabajo. Precios por unidad; precioCliente (con IVA) = precio original + IVA.
- *  - piezas: [{albaran, descripcion, cantidad, precioBase, descuento, costeSinIva, reembolso}] de sus albaranes.
+ * Líneas de un presupuesto a partir de un trabajo. Precios por unidad y sin IVA; precioCliente = precio original (se
+ * cambia a mano en la hoja). id: la pieza (su ID), «ALB <nº>» o «MO»; con él se ve qué falta al reabrir el presupuesto.
+ *  - piezas: [{id, albaran, descripcion, cantidad, precioBase, descuento, costeSinIva, reembolso}] de sus albaranes.
  *    Las que tienen Reembolso no se cobran (se han devuelto).
  *  - albaranesSinPiezas: [{albaran, proveedor, precioConIva}] sin desglose (p. ej. "Otros" a mano): una línea por albarán,
  *    a lo que me costó.
@@ -563,17 +571,42 @@ function lineasPresupuesto({ piezas, albaranesSinPiezas, precioHora, iva }) {
     const cant = parseNumber(p.cantidad) > 0 ? parseNumber(p.cantidad) : 1;
     const pvp = parseNumber(p.precioBase), coste = parseNumber(p.costeSinIva);
     const original = Number.isFinite(pvp) && pvp > 0 ? round2(pvp) : '';
-    const cliente = original !== '' ? round2(original * (1 + iva)) : Number.isFinite(coste) ? round2(coste / cant * (1 + iva)) : 0;
-    out.push({ concepto: String(p.descripcion || '').trim(), cantidad: cant, precioOriginal: original,
-      dtoMio: original !== '' && p.descuento !== '' && p.descuento != null ? fraccionDto(p.descuento) : '', precioCliente: cliente });
+    const conDto = original !== '' && p.descuento !== '' && p.descuento != null ? round2(original * (1 - fraccionDto(p.descuento))) : original;
+    const mio = Number.isFinite(coste) && coste > 0 ? round2(coste / cant) : conDto;
+    out.push({ id: String(p.id || ''), concepto: String(p.descripcion || '').trim(), cantidad: cant, precioOriginal: original, miPrecio: mio,
+      precioCliente: original !== '' ? original : mio === '' ? 0 : mio });
   });
   (albaranesSinPiezas || []).forEach(a => {
     const total = parseNumber(a.precioConIva);
     if (!(total > 0)) return;
-    out.push({ concepto: `Recambios (albarán ${a.albaran || 's/n'}${a.proveedor ? ', ' + a.proveedor : ''})`, cantidad: 1, precioOriginal: '', dtoMio: '', precioCliente: round2(total) });
+    const base = round2(total / (1 + iva));
+    out.push({ id: `ALB ${a.albaran || ''}`.trim(), concepto: `Recambios (albarán ${a.albaran || 's/n'}${a.proveedor ? ', ' + a.proveedor : ''})`, cantidad: 1,
+      precioOriginal: '', miPrecio: base, precioCliente: base });
   });
-  out.push({ concepto: 'Mano de obra', cantidad: 1, precioOriginal: '', dtoMio: '', precioCliente: round2((parseNumber(precioHora) || 0) * (1 + iva)) });
+  out.push({ id: 'MO', concepto: 'Mano de obra', cantidad: 1, precioOriginal: '', miPrecio: '', precioCliente: round2(parseNumber(precioHora) || 0) });
   return out;
+}
+
+/**
+ * Qué hay que cambiar en las líneas de un presupuesto para que tengan el último estado del trabajo: {nuevas, sobran}.
+ * Una línea guardada es de una pieza si tiene su id; si no tiene id (de antes de guardarlo) se empareja por concepto y
+ * precio original, cada una con una sola. Sobran las de piezas que ya no están (devueltas, borradas). Las líneas sin id
+ * que no casan (escritas a mano) y la mano de obra no se tocan.
+ */
+function lineasPorSincronizar(guardadas, actuales) {
+  const usadas = new Set(), porId = new Map();
+  guardadas.forEach((g, i) => { if (String(g.id || '').trim()) porId.set(String(g.id).trim(), i); });
+  const casa = (g, l) => refKey(g.concepto) === refKey(l.concepto) && String(g.concepto).trim() !== '' &&
+    (l.precioOriginal === '' ? g.precioOriginal === '' || g.precioOriginal == null : Math.abs(parseNumber(g.precioOriginal) - l.precioOriginal) < 0.01);
+  const nuevas = actuales.filter(l => l.id !== 'MO').filter(l => {
+    if (porId.has(l.id)) { usadas.add(porId.get(l.id)); return false; }
+    const i = guardadas.findIndex((g, k) => !usadas.has(k) && !String(g.id || '').trim() && casa(g, l));
+    if (i >= 0) { usadas.add(i); return false; }
+    return true;
+  });
+  const ids = new Set(actuales.map(l => l.id));
+  const sobran = guardadas.filter(g => { const id = String(g.id || '').trim(); return id && id !== 'MO' && !ids.has(id); });
+  return { nuevas, sobran };
 }
 
 /** Nombres de cliente de Coches que aún no están en Clientes (sin repetir, en el orden en que aparecen). */
@@ -600,5 +633,5 @@ if (typeof module !== 'undefined') {
   module.exports = { IVA_DEFECTO, MESES, round2, parseNumber, normPlate, normAlbaran, albaranOrigen, mapaMatriculas, refKey, jobPrefix, nextJobNumber,
     pickOpenJob, destinoTrabajoViejo, isoValid, daysBetween, quincenaDe, mesDe, MATRICULA_LARGO_MIN_COCHE, ultimoDiaMes, rangoQuincena, esResiduo, lineasParaPiezas, validarAlbaran, AVISO_SIN_TOTAL, completarTotal, hojaQueFalta, quitarAvisoSinTotal, lineasNuevas, cuadreAlbaran,
     validarFactura, periodoFactura, clavesAbonos, lineasOmitidasDeBloques, SIN_PIEZA, idPiezaDe, emparejarAbonos, informeAbonos, esMarcaReembolso, aplicarReembolsos, buscarFilaManual, buscarNumeroMalLeido, resolverMatricula, localizarFormula, usaPuntoYComa, compararVersiones, cambiaDiseno,
-    siguienteNumeroDoc, fraccionDto, totalLinea, precioSinIvaLinea, ivaLinea, totalesDocumento, lineasPresupuesto, clientesNuevos, avisosDocumento };
+    siguienteNumeroDoc, fraccionDto, precioIvaLinea, baseLinea, totalLinea, ivaLinea, totalesDocumento, lineasPresupuesto, lineasPorSincronizar, clientesNuevos, avisosDocumento };
 }

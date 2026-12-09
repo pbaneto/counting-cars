@@ -17,23 +17,34 @@ test('cálculos: numeración sin huecos, importes, líneas del presupuesto y pla
   // Numeración: máximo + 1 por serie y año
   assert.equal(L.siguienteNumeroDoc('F', 2026, ['F-2026-0001', 'F-2026-0007', 'P-2026-0020', 'F-2025-0099']), 'F-2026-0008');
   assert.equal(L.siguienteNumeroDoc('F', 2027, ['F-2026-0008']), 'F-2027-0001');
-  // Importes; el IVA total es la suma del IVA de cada línea (cuadra con la columna IVA del PDF)
-  // Importes: el precio cliente lleva IVA; importe = cantidad × precio cliente / (1 + IVA)
-  assert.equal(L.totalLinea({ cantidad: '2,5', precioCliente: 54.4 }), 136);
-  assert.equal(L.precioSinIvaLinea({ cantidad: 2, precioCliente: 1493.75 }, 0.21), 1234.5);
-  assert.equal(L.ivaLinea({ cantidad: 2.5, precioCliente: 54.4 }, 0.21), 23.6, 'el IVA que va dentro del total');
-  assert.deepEqual(plano(L.totalesDocumento([{ cantidad: 1, precioCliente: 43.57 }, { cantidad: 2, precioCliente: 26.44 }, { cantidad: 2.5, precioCliente: 54.4 }], 0.21)),
-    { base: 192.11, iva: 40.34, total: 232.45 });
-  // Líneas: sin piezas devueltas; precio cliente = precio original + IVA; albarán sin desglose; mano de obra
-  const piezas = [{ descripcion: 'FILTRO', cantidad: 2, precioBase: 21.85, descuento: 0.45, costeSinIva: 24.04 },
-    { descripcion: 'VARILLA', cantidad: 1, precioBase: 30.58, costeSinIva: 16.82, reembolso: true },
-    { descripcion: 'SIN TARIFA', cantidad: 2, precioBase: '', costeSinIva: 20 }];
+  // Importes: el precio cliente va sin IVA; total línea = cantidad × (precio cliente + IVA); IVA = total − base
+  assert.equal(L.precioIvaLinea({ precioCliente: 45 }, 0.21), 54.45);
+  assert.equal(L.baseLinea({ cantidad: '2', precioCliente: 45 }), 90);
+  assert.equal(L.totalLinea({ cantidad: '2', precioCliente: 45 }, 0.21), 108.9);
+  assert.equal(L.ivaLinea({ cantidad: 2, precioCliente: 45 }, 0.21), 18.9);
+  assert.equal(L.totalLinea({ cantidad: 1, precioCliente: 100 / 1.21 }, 0.21), 100, 'un precio pasado a sin IVA sin redondear vuelve a dar lo mismo');
+  assert.deepEqual(plano(L.totalesDocumento([{ cantidad: 1, precioCliente: 36.01 }, { cantidad: 2, precioCliente: 21.85 }, { cantidad: 2, precioCliente: 45 }], 0.21)),
+    { base: 169.71, iva: 35.64, total: 205.35 });
+  // Líneas: sin piezas devueltas; precio cliente = precio original (sin IVA); mi precio = lo que me costó; albarán sin desglose; mano de obra
+  const piezas = [{ id: 'P1', descripcion: 'FILTRO', cantidad: 2, precioBase: 21.85, descuento: 0.45, costeSinIva: 24.04 },
+    { id: 'P2', descripcion: 'VARILLA', cantidad: 1, precioBase: 30.58, costeSinIva: 16.82, reembolso: true },
+    { id: 'P3', descripcion: 'SIN TARIFA', cantidad: 2, precioBase: '', costeSinIva: 20 },
+    { id: 'P4', descripcion: 'SIN COSTE', cantidad: 1, precioBase: 50, descuento: 0.4, costeSinIva: '' }];
   const lin = L.lineasPresupuesto({ piezas, albaranesSinPiezas: [{ albaran: '900', proveedor: 'Otros', precioConIva: 121 }], precioHora: 40, iva: 0.21 });
-  assert.deepEqual(plano(lin.map(l => [l.concepto, l.cantidad, l.precioOriginal, l.dtoMio, l.precioCliente])),
-    [['FILTRO', 2, 21.85, 0.45, 26.44], ['SIN TARIFA', 2, '', '', 12.1], ['Recambios (albarán 900, Otros)', 1, '', '', 121], ['Mano de obra', 1, '', '', 48.4]]);
+  assert.deepEqual(plano(lin.map(l => [l.id, l.concepto, l.cantidad, l.precioOriginal, l.miPrecio, l.precioCliente])),
+    [['P1', 'FILTRO', 2, 21.85, 12.02, 21.85], ['P3', 'SIN TARIFA', 2, '', 10, 10], ['P4', 'SIN COSTE', 1, 50, 30, 50],
+      ['ALB 900', 'Recambios (albarán 900, Otros)', 1, '', 100, 100], ['MO', 'Mano de obra', 1, '', '', 40]]);
+  // Al reabrir: nuevas las piezas que no están (por id, o por concepto y precio si la línea guardada no tiene id); sobran
+  // las de piezas que ya no están; las escritas a mano y la mano de obra no se tocan
+  const guardadas = [{ id: 'P1', concepto: 'FILTRO cambiado', precioOriginal: 21.85 }, { id: '', concepto: 'sin tarifa', precioOriginal: '' },
+    { id: 'P9', concepto: 'DEVUELTA', precioOriginal: 5 }, { id: '', concepto: 'Líquido a mano', precioOriginal: '' }, { id: 'MO', concepto: 'Mano de obra' }];
+  const sync = L.lineasPorSincronizar(guardadas, lin);
+  assert.deepEqual(plano(sync.nuevas.map(l => l.id)), ['P4', 'ALB 900']);
+  assert.deepEqual(plano(sync.sobran.map(l => l.concepto)), ['DEVUELTA']);
+  assert.deepEqual(plano(L.lineasPorSincronizar([], lin).nuevas.map(l => l.id)), ['P1', 'P3', 'P4', 'ALB 900'], 'la mano de obra no se vuelve a añadir');
   // Plantilla: escapa el HTML y formatea en español
   const datos = { num: 'F-2026-0001', fecha: '2026-11-04', presupuesto: 'P-2026-0003', taller: { nombre: 'Taller <X>', nif: 'B1', iban: 'ES00' },
-    cliente: { fiscal: 'Ana & Co', nif: '123' }, lineas: [{ concepto: 'Pieza', cantidad: 1, precioCliente: 1493.75 }], totales: { base: 1234.5, iva: 259.25, total: 1493.75 }, ivaPct: 0.21 };
+    cliente: { fiscal: 'Ana & Co', nif: '123' }, lineas: [{ concepto: 'Pieza', cantidad: 1, precioCliente: 1234.5 }], totales: { base: 1234.5, iva: 259.25, total: 1493.75 }, ivaPct: 0.21 };
   const html = L.htmlDocumento(Object.assign({ tipo: 'Factura' }, datos));
   for (const re of [/Taller &lt;X&gt;/, /Ana &amp; Co/, /04\/11\/2026/, /1\.493,75 €/, />FACTURA</, /TOTAL A PAGAR/, /Nº factura: <b>F-2026-0001<\/b>/, /Nº presupuesto: <b>P-2026-0003<\/b>/, /<div class="titulo">FACTURA<\/div><div class="refs"/,
     /Pago por transferencia a <b class="iban">ES00<\/b>/, /<th class="n">IVA 21 %<\/th>/, /<td class="n">259,25 €<\/td><td class="n b">1\.493,75 €<\/td>/]) assert.match(html, re);
@@ -106,25 +117,27 @@ test('presupuesto: piezas no devueltas + mano de obra; PDF en Taller/Presupuesto
   const e = entorno(), anio = e.run('hoyISO_()').slice(0, 4);
   const num = e.run(`crearPresupuesto_('0fgj-1')`);
   assert.equal(num, `P-${anio}-0001`);
-  assert.deepEqual(filas(e, LD).map(l => [l['Concepto'], l['Cantidad'], l['Precio original'], l['Precio cliente']]),
-    [['GEAR 300 1L', 1, 36.01, 43.57], ['GEAR POWER 75W80 1L', 2, 21.85, 26.44], ['ARTICULACION', 1, 170.74, 206.6], ['Mano de obra', 1, '', 0]],
-    'las dos varillas devueltas no se cobran');
-  assert.deepEqual(plano(e.run(`ESQUEMA['${LD}'].cabeceras.filter(h => ['Tipo', 'Referencia', 'ID pieza'].includes(h))`)), []);
-  assert.deepEqual(plano(e.run(`ESQUEMA['${LD}'].cabeceras`)).slice(-4), ['Mi precio + IVA', 'IVA', 'Precio cliente', 'Total'], 'IVA delante de Precio cliente; sin Importe');
-  assert.equal(e.ss.getSheetByName('Presupuestos').cell(2, 6).f, '=H2-G2', 'base = total − IVA');
-  assert.equal(e.ss.getSheetByName('Presupuestos').cell(2, 7).f, "=ROUND(SUMIFS('Líneas documento'!$I:$I,'Líneas documento'!$A:$A,A2),2)", 'IVA: suma del de las líneas');
-  assert.equal(e.ss.getSheetByName('Presupuestos').cell(2, 8).f, "=ROUND(SUMIFS('Líneas documento'!$K:$K,'Líneas documento'!$A:$A,A2),2)", 'total: suma de Total');
-  assert.equal(e.ss.getSheetByName(LD).cell(4, 11).f, '=IF(OR(C4="",J4=""),"",ROUND(C4*J4,2))');
-  assert.equal(e.ss.getSheetByName(LD).cell(4, 9).f, '=IF(K4="","",ROUND(K4-K4/(1+IVA),2))');
+  assert.deepEqual(filas(e, LD).map(l => [l['Concepto'], l['Cantidad'], l['Precio original'], l['Precio cliente'], l['ID pieza'] !== '']),
+    [['GEAR 300 1L', 1, 36.01, 36.01, true], ['GEAR POWER 75W80 1L', 2, 21.85, 21.85, true], ['ARTICULACION', 1, 170.74, 170.74, true], ['Mano de obra', 1, '', 0, true]],
+    'las dos varillas devueltas no se cobran; precio cliente sin IVA');
+  assert.deepEqual(plano(e.run(`ESQUEMA['${LD}'].cabeceras`)), ['Nº documento', 'Concepto', 'Cantidad', 'Precio original', 'Precio original + IVA',
+    'Mi precio', 'Mi precio + IVA', 'Precio cliente', 'Precio cliente + IVA', 'ID pieza']);
+  const base = "=ROUND(SUMPRODUCT(('Líneas documento'!$A$4:$A=A2)*IFERROR(ROUND('Líneas documento'!$C$4:$C*'Líneas documento'!$H$4:$H,2),0)),2)";
+  assert.equal(e.ss.getSheetByName('Presupuestos').cell(2, 6).f, base, 'base = Σ cantidad × precio cliente');
+  assert.equal(e.ss.getSheetByName('Presupuestos').cell(2, 7).f, '=H2-F2', 'IVA = total − base');
+  assert.equal(e.ss.getSheetByName('Presupuestos').cell(2, 8).f, base.replace(/\$H\$4:\$H/, '$I$4:$I'), 'total = Σ cantidad × (precio cliente + IVA)');
+  assert.equal(e.ss.getSheetByName(LD).cell(4, 9).f, '=IF(H4="","",ROUND(H4*(1+IVA),2))');
   assert.match(e.ss.getSheetByName(LD).cell(4, 5).f, /ROUND\(D4\*\(1\+IVA\),2\)/);
-  assert.match(e.ss.getSheetByName(LD).cell(4, 7).f, /ROUND\(D4\*\(1-N\(F4\)\),2\)/);
-  assert.match(e.ss.getSheetByName(LD).cell(4, 8).f, /ROUND\(G4\*\(1\+IVA\),2\)/);
+  assert.equal(e.ss.getSheetByName(LD).cell(4, 6).f, '', 'mi precio es un valor');
+  assert.match(e.ss.getSheetByName(LD).cell(4, 7).f, /ROUND\(F4\*\(1\+IVA\),2\)/);
   const panel = e.ss.getSheetByName(LD);
   assert.deepEqual([1, 2, 3].map(c => panel.valor(1, c)), ['Total sin IVA', 'IVA', 'Total con IVA'], 'totales encima de la cabecera');
-  assert.deepEqual([1, 2, 3].map(c => panel.cell(2, c).f), ['=C2-B2', '=SUBTOTAL(109,$I$4:$I)', '=SUBTOTAL(109,$K$4:$K)']);
+  const vis = 'SUBTOTAL(103,OFFSET($A$4,ROW($A$4:$A)-4,0))';
+  assert.deepEqual([1, 2, 3].map(c => panel.cell(2, c).f), [`=SUMPRODUCT(${vis},IFERROR(ROUND($C$4:$C*$H$4:$H,2),0))`, '=C2-A2',
+    `=SUMPRODUCT(${vis},IFERROR(ROUND($C$4:$C*$I$4:$I,2),0))`]);
   // Albarán "Otros" sin desglose: una línea; coche sin cliente: error claro
   e.run(`crearPresupuesto_('6DEF-1')`);
-  assert.ok(filas(e, LD).some(l => l['Concepto'] === 'Recambios (albarán s/n, Otros)' && l['Precio cliente'] === 60.5));
+  assert.ok(filas(e, LD).some(l => l['Concepto'] === 'Recambios (albarán s/n, Otros)' && l['Precio cliente'] === 50));
   e.run(`agregarFilas_(leerTabla_('Trabajos'), [{ 'Nº trabajo': '9ZZZ-1', 'Mes': 'nov', 'Quincena': 2, 'Matrícula': '9999ZZZ', 'Pagado': false }])`);
   assert.throws(() => e.run(`crearPresupuesto_('9ZZZ-1')`), /no tiene cliente/);
   // PDF: usa la carpeta Taller que ya existe; regenerar manda el anterior a la papelera
@@ -175,18 +188,18 @@ test('Líneas documento: oculta, sin filtro, enseña sólo las líneas del docum
   const e = entorno(), sh = e.ss.getSheetByName(LD);
   const visibles = () => filas(e, LD).filter((_, i) => !sh.oculta(i + 4)).map(l => l['Nº documento']);
   const conFormula = num => e.run(`leerTabla_('${LD}').filas.filter(f => f.v['Nº documento'] === '${num}').map(f => f.fila)`)
-    .every(r => /^=IF\(OR\(C\d+="",J\d+=""\),"",ROUND\(C\d+\*J\d+,2\)\)$/.test(sh.cell(r, 11).f) && /ROUND\(K\d+-K\d+\/\(1\+IVA\),2\)/.test(sh.cell(r, 9).f));
+    .every(r => /^=IF\(H\d+="","",ROUND\(H\d+\*\(1\+IVA\),2\)\)$/.test(sh.cell(r, 9).f) && /ROUND\(D\d+\*\(1\+IVA\),2\)/.test(sh.cell(r, 5).f));
   const seleccionar = (hoja, col, valor) => e.ss.getSheetByName(hoja).getRange(e.run(`leerTabla_('${hoja}').filas.find(f => f.v['${col}'] === '${valor}').fila`), 1).activate();
   const porMenu = trabajo => { seleccionar('Trabajos', 'Nº trabajo', trabajo); e.run('nuevoPresupuesto()'); return filas(e, 'Presupuestos').pop()['Nº']; };
   e.run('alAbrir()');
   assert.ok(sh.isSheetHidden(), 'oculta al abrir la hoja');
   // Un filtro que hubiera (de versiones anteriores o puesto a mano) se quita
-  sh.getRange(3, 1, 30, 11).createFilter().setColumnFilterCriteria(2, { visibles: ['x'] });
+  sh.getRange(3, 1, 30, 10).createFilter().setColumnFilterCriteria(2, { visibles: ['x'] });
   const p1 = porMenu('6DEF-1'), p2 = porMenu('0FGJ-1');
   assert.equal(sh.getFilter(), null, 'sin botones de filtro');
   assert.ok(!sh.isSheetHidden() && e.ss.getActiveSheet() === sh, 'al crear un presupuesto se abre con sus líneas');
-  assert.deepEqual(plano(sh.autoajustes.pop()), [1, 11], 'anchos a la medida de los datos al abrirla');
-  assert.deepEqual([4, 10, 5].map(c => sh.getColumnWidth(c)), [144, 136, 192], 'ningún título cortado');
+  assert.deepEqual(plano(sh.autoajustes.pop()), [1, 9], 'anchos a la medida de los datos al abrirla (sin la columna oculta ID pieza)');
+  assert.deepEqual([4, 8, 9, 5].map(c => sh.getColumnWidth(c)), [144, 136, 184, 192], 'ningún título cortado');
   assert.equal(sh.getColumnWidth(3), 88);
   assert.deepEqual(visibles(), [p2, p2, p2, p2]);
   assert.ok(!sh.oculta(filas(e, LD).length + 4), 'las filas vacías de debajo se ven');
@@ -203,13 +216,12 @@ test('Líneas documento: oculta, sin filtro, enseña sólo las líneas del docum
   assert.ok(!sh.oculta(r));
   sh.put(r, 2, 'Líquido de frenos'); sh.put(r, 3, 1); sh.put(r, 4, 12);
   e.ctx.__r = sh.getRange(r, 2, 1, 3); e.run('alEditar({ range: __r })');
-  assert.deepEqual([sh.valor(r, 1), sh.valor(r, 10)], [p1, 14.52], 'Nº documento y precio cliente (original + IVA) puestos');
+  assert.deepEqual([sh.valor(r, 1), sh.valor(r, 8)], [p1, 12], 'Nº documento y precio cliente (el original, sin IVA) puestos');
   assert.match(sh.cell(r, 9).f, /IVA/);
-  assert.match(sh.cell(r, 11).f, /ROUND/);
-  sh.put(r, 10, 20);
-  e.ctx.__r = sh.getRange(r, 10); e.run('alEditar({ range: __r })');
-  assert.equal(sh.valor(r, 10), 20, 'el precio cliente cambiado a mano se respeta');
-  assert.ok(!sh.cell(r, 10).f);
+  sh.put(r, 8, 20);
+  e.ctx.__r = sh.getRange(r, 8); e.run('alEditar({ range: __r })');
+  assert.equal(sh.valor(r, 8), 20, 'el precio cliente cambiado a mano se respeta');
+  assert.ok(!sh.cell(r, 8).f);
   assert.deepEqual(visibles(), [p1, p1, p1], 'editar una línea que se ve no enseña las de otros documentos');
   // Generar PDF desde «Líneas documento»: vuelve a Presupuestos con su fila seleccionada y enseña la vista previa
   e.carpetas.PADRE.createFolder('Taller');
@@ -268,33 +280,61 @@ test('anular factura: se queda con su nº y Estado Anulada, PDF a la papelera, p
   sinErrores(e);
 });
 
-test('migración 20.0.0: IVA delante de Precio cliente, Total al final, sin filtro y totales de Presupuestos sobre Total', () => {
+test('migración 21.0.0: fuera Mi descuento, IVA y Total; precio cliente pasa a sin IVA y los totales no cambian', () => {
   const e = entorno(), sh = e.ss.getSheetByName(LD);
   e.run('repararFormulas()');
   const num = e.run(`crearPresupuesto_('0FGJ-1')`);
-  // Como estaba en la 19: … Mi precio + IVA | Precio cliente | IVA, con filtro
-  sh.moveColumns(sh.getRange(1, 10), 9);
-  sh.getRange(3, 11, 30, 1).clearContent();
-  assert.deepEqual(plano(sh.getRange(3, 8, 1, 4).getValues()[0]), ['Mi precio + IVA', 'Precio cliente', 'IVA', '']);
-  sh.getRange(3, 1, 30, 10).createFilter();
-  sh.put(4, 10, '=ROUND(#REF!-#REF!/(1+IVA),2)');
-  e.run(`reiniciarCaches_(); MIGRACIONES['20.0.0'](); MIGRACIONES['20.0.0'](); reiniciarCaches_(); repararFormulas()`);
-  assert.deepEqual(plano(sh.getRange(3, 1, 1, 11).getValues()[0]), plano(e.run(`ESQUEMA['${LD}'].cabeceras`)));
-  assert.equal(sh.getFilter(), null);
-  assert.deepEqual([4, 5, 6, 7].map(r => sh.cell(r, 9).f), [4, 5, 6, 7].map(r => `=IF(K${r}="","",ROUND(K${r}-K${r}/(1+IVA),2))`), 'IVA rehecha, sin #REF!');
-  assert.deepEqual([4, 5, 6, 7].map(r => sh.cell(r, 11).f), [4, 5, 6, 7].map(r => `=IF(OR(C${r}="",J${r}=""),"",ROUND(C${r}*J${r},2))`));
-  assert.match(sh.cell(4, 11).f, /ROUND\(C4\*J4,2\)/);
-  assert.match(e.ss.getSheetByName('Presupuestos').cell(2, 8).f, /SUMIFS\('Líneas documento'!\$K:\$K/);
-  assert.deepEqual(plano(e.run(`totalesDocumento(leerDocumento_('${num}').lineas, 0.21)`)), { base: 250.45, iva: 52.6, total: 303.05 });
+  // Como estaba en la 20: … Mi descuento | Mi precio | Mi precio + IVA | IVA | Precio cliente (con IVA) | Total
+  const viejas = ['Nº documento', 'Concepto', 'Cantidad', 'Precio original', 'Precio original + IVA', 'Mi descuento', 'Mi precio', 'Mi precio + IVA', 'IVA', 'Precio cliente', 'Total'];
+  const datos = [[num, 'GEAR 300 1L', 1, 36.01, '=x', 0.45, 19.81, '=x', '=x', 43.57, '=x'], [num, 'A mano', 2, '', '=x', '', '', '=x', '=x', 100, '=x']];
+  sh.getRange(3, 1, 30, 12).clearContent();
+  sh.getRange(3, 1, 1, 11).setValues([viejas]);
+  sh.getRange(4, 1, 2, 11).setValues(datos);
+  e.run(`reiniciarCaches_(); MIGRACIONES['21.0.0'](); MIGRACIONES['21.0.0'](); reiniciarCaches_(); repararFormulas()`);
+  assert.deepEqual(plano(sh.getRange(3, 1, 1, 10).getValues()[0]), plano(e.run(`ESQUEMA['${LD}'].cabeceras`)));
+  const ls = filas(e, LD);
+  assert.deepEqual(ls.map(l => [l['Concepto'], l['Mi precio']]), [['GEAR 300 1L', 19.81], ['A mano', '']], 'mi precio se queda como valor');
+  assert.ok(Math.abs(ls[0]['Precio cliente'] - 43.57 / 1.21) < 1e-9 && Math.abs(ls[1]['Precio cliente'] - 100 / 1.21) < 1e-9);
+  assert.deepEqual(plano(e.run(`totalesDocumento(leerDocumento_('${num}').lineas, 0.21)`)), { base: 201.3, iva: 42.27, total: 243.57 }, 'el total con IVA sigue igual');
+  assert.equal(sh.cell(4, 9).f, '=IF(H4="","",ROUND(H4*(1+IVA),2))');
+  assert.match(e.ss.getSheetByName('Presupuestos').cell(2, 8).f, /\$I\$4:\$I/);
+  sinErrores(e);
+});
+
+test('al reabrir un presupuesto sus líneas se ponen al día con el trabajo (albaranes que llegan después, piezas devueltas)', () => {
+  const e = entorno(), sh = e.ss.getSheetByName(LD);
+  e.run('repararFormulas()');
+  const num = e.run(`crearPresupuesto_('0FGJ-1')`);
+  const de = () => filas(e, LD).filter(l => l['Nº documento'] === num);
+  // Se cambia un precio a mano; luego se devuelve una pieza y llega un albarán nuevo del trabajo
+  sh.put(4 + de().findIndex(l => l['Concepto'] === 'ARTICULACION'), 8, 150);
+  const gear = filas(e, 'Piezas').findIndex(p => p['Descripción'] === 'GEAR 300 1L');
+  e.ss.getSheetByName('Piezas').put(gear + 2, e.run(`leerTabla_('Piezas').map['Reembolso']`), true);
+  e.run(`agregarFilas_(leerTabla_('Albaranes'), [{ 'Nº albarán': '777001', 'Proveedor': 'Otros', 'Nº trabajo': '0FGJ-1', 'Matrícula': '2500FGJ', 'Precio con IVA': 24.2 }])`);
+  e.ss.getSheetByName('Presupuestos').getRange(2, 1).activate();
+  e.run('verLineasDocumento()');
+  assert.deepEqual(de().map(l => [l['Concepto'], l['Precio cliente']]),
+    [['GEAR POWER 75W80 1L', 21.85], ['ARTICULACION', 150], ['Mano de obra', 0], ['Recambios (albarán 777001, Otros)', 20]],
+    'sin la devuelta, con la nueva al final y el precio cambiado a mano intacto');
+  assert.match(e.log.toasts.join('\n'), /1 línea\(s\) nueva\(s\).*1 quitada/);
+  e.run('alAbrir()');
+  e.ss.getSheetByName('Presupuestos').getRange(2, 1).activate();
+  e.run('verLineasDocumento()');
+  assert.equal(de().length, 4, 'la segunda vez no cambia nada');
+  // Un presupuesto ya facturado no se toca
+  e.run(`actualizarFila_(leerTabla_('Presupuestos'), 2, { 'Estado': 'Facturado' })`);
+  e.run(`agregarFilas_(leerTabla_('Albaranes'), [{ 'Nº albarán': '777002', 'Proveedor': 'Otros', 'Nº trabajo': '0FGJ-1', 'Matrícula': '2500FGJ', 'Precio con IVA': 12.1 }])`);
+  e.ss.getSheetByName('Presupuestos').getRange(2, 1).activate();
+  e.run('verLineasDocumento()');
+  assert.equal(de().length, 4);
   sinErrores(e);
 });
 
 test('hoja en español: fórmulas con ";"', () => {
   const e = entorno('es_ES');
   e.run(`crearPresupuesto_('0FGJ-1')`);
-  assert.equal(e.ss.getSheetByName('Presupuestos').cell(2, 8).f, "=ROUND(SUMIFS('Líneas documento'!$K:$K;'Líneas documento'!$A:$A;A2);2)");
-  assert.equal(e.ss.getSheetByName(LD).cell(4, 11).f, '=IF(OR(C4="";J4="");"";ROUND(C4*J4;2))');
-  assert.equal(e.ss.getSheetByName(LD).cell(4, 9).f, '=IF(K4="";"";ROUND(K4-K4/(1+IVA);2))');
+  assert.equal(e.ss.getSheetByName('Presupuestos').cell(2, 8).f, "=ROUND(SUMPRODUCT(('Líneas documento'!$A$4:$A=A2)*IFERROR(ROUND('Líneas documento'!$C$4:$C*'Líneas documento'!$I$4:$I;2);0));2)");
+  assert.equal(e.ss.getSheetByName(LD).cell(4, 9).f, '=IF(H4="";"";ROUND(H4*(1+IVA);2))');
 });
 
 test('Líneas documento de antes de la 14.2.0 (cabecera en la fila 1): baja a la fila 3 y gana los totales encima', () => {
@@ -306,7 +346,7 @@ test('Líneas documento de antes de la 14.2.0 (cabecera en la fila 1): baja a la
   assert.equal(sh.valor(3, 1), 'Nº documento');
   assert.equal(sh.valor(1, 3), 'Total con IVA');
   assert.equal(filas(e, LD).filter(l => l['Nº documento'] === num).length, 4);
-  assert.match(sh.cell(4, 11).f, /ROUND\(C4\*J4,2\)/);
+  assert.match(sh.cell(4, 9).f, /ROUND\(H4\*\(1\+IVA\),2\)/);
   assert.equal(doc(e, num)['Nº'], num);
   sinErrores(e);
 });
