@@ -521,11 +521,10 @@ function formatoLineasDoc_() {
   cf('Precio original + IVA', { fmt: FMT.euro, gris: true });
   cf('Mi precio', { fmt: FMT.euro, gris: true });
   cf('Mi precio + IVA', { fmt: FMT.euro, gris: true });
-  cf('Precio cliente', { fmt: FMT.euro, blanco: true });
+  cf('Precio cliente unitario', { fmt: FMT.euro, blanco: true });
+  cf('Precio cliente', { fmt: FMT.euro, gris: true });
   cf('Precio cliente + IVA', { fmt: FMT.euro, gris: true });
   cf('ID pieza', { fmt: FMT.texto, gris: true });
-  cf('Base línea', { fmt: FMT.euro, gris: true });
-  cf('Total línea', { fmt: FMT.euro, gris: true });
   ocultarColumnas_(sh);
   panelTotalesDocumento_(sh, letras_(HOJA.LDOC), fc);
   ajustarAnchosLineas_(sh);
@@ -552,7 +551,7 @@ function ajustarAnchosLineas_(sh) {
  */
 function panelTotalesDocumento_(sh, l, fc) {
   const suma = h => `=${sumaLineas_(l, fc + 1, '', '$D$2', h)}`;
-  const cols = [['Total sin IVA', suma('Base línea')], ['IVA', '=C2-A2'], ['Total con IVA', suma('Total línea')], ['Documento', documentoAbierto_()]];
+  const cols = [['Total sin IVA', suma('Precio cliente')], ['IVA', '=C2-A2'], ['Total con IVA', suma('Precio cliente + IVA')], ['Documento', documentoAbierto_()]];
   sh.getRange(1, 1, fc - 1, sh.getMaxColumns()).breakApart().clearContent().clearFormat().clearDataValidations();
   sh.getRange(1, 1, 1, cols.length).setValues([cols.map(c => c[0])])
     .setBackground(colorCab_(sh.getName())).setFontColor('#ffffff').setFontWeight('bold').setHorizontalAlignment('center');
@@ -561,7 +560,7 @@ function panelTotalesDocumento_(sh, l, fc) {
   sh.getRange(2, 1, 1, 3).setNumberFormat(FMT.euro);
 }
 
-/** Suma de la columna h (Base línea o Total línea) de las líneas del documento doc. hoja: '' o "'Líneas documento'!". */
+/** Suma de la columna h (Precio cliente o Precio cliente + IVA) de las líneas del documento doc. hoja: '' o "'Líneas documento'!". */
 function sumaLineas_(l, desde, hoja, doc, h) {
   const r = c => `${hoja}$${l[c]}$${desde}:$${l[c]}`;
   return `ROUND(SUMIFS(${r(h)},${r('Nº documento')},${doc}),2)`;

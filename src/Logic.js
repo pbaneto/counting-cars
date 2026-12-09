@@ -529,27 +529,21 @@ function fraccionDto(v) {
   return n > 1 ? n / 100 : n;
 }
 
-/** Precio cliente + IVA por unidad, a 2 decimales (igual que la columna de la hoja). */
-function precioIvaLinea(l, iva) {
-  const p = parseNumber(l.precioCliente);
-  return Number.isFinite(p) ? round2(p * (1 + iva)) : 0;
-}
-
-/** Base de una línea: cantidad × precio cliente (sin IVA). */
+/** Base de una línea: cantidad × precio cliente unitario (sin IVA). Igual que la columna Precio cliente. */
 function baseLinea(l) {
   const c = parseNumber(l.cantidad), p = parseNumber(l.precioCliente);
   return Number.isFinite(c) && Number.isFinite(p) ? round2(c * p) : 0;
 }
 
-/** Total de una línea, IVA incluido: cantidad × (precio cliente + IVA). */
+/** Total de una línea, IVA incluido: cantidad × unitario × (1 + IVA). Igual que la columna Precio cliente + IVA. */
 function totalLinea(l, iva) {
-  const c = parseNumber(l.cantidad);
-  return Number.isFinite(c) ? round2(c * precioIvaLinea(l, iva)) : 0;
+  const c = parseNumber(l.cantidad), p = parseNumber(l.precioCliente);
+  return Number.isFinite(c) && Number.isFinite(p) ? round2(c * p * (1 + iva)) : 0;
 }
 
 function ivaLinea(l, iva) { return round2(totalLinea(l, iva) - baseLinea(l)); }
 
-/** Totales de un documento, como la hoja (Base línea, Total línea y sus SUMIFS): el IVA es la diferencia. */
+/** Totales de un documento, como la hoja (SUMIFS de Precio cliente y Precio cliente + IVA): el IVA es la diferencia. */
 function totalesDocumento(lineas, iva) {
   const base = round2(lineas.reduce((s, l) => s + baseLinea(l), 0));
   const total = round2(lineas.reduce((s, l) => s + totalLinea(l, iva), 0));
@@ -633,5 +627,5 @@ if (typeof module !== 'undefined') {
   module.exports = { IVA_DEFECTO, MESES, round2, parseNumber, normPlate, normAlbaran, albaranOrigen, mapaMatriculas, refKey, jobPrefix, nextJobNumber,
     pickOpenJob, destinoTrabajoViejo, isoValid, daysBetween, quincenaDe, mesDe, MATRICULA_LARGO_MIN_COCHE, ultimoDiaMes, rangoQuincena, esResiduo, lineasParaPiezas, validarAlbaran, AVISO_SIN_TOTAL, completarTotal, hojaQueFalta, quitarAvisoSinTotal, lineasNuevas, cuadreAlbaran,
     validarFactura, periodoFactura, clavesAbonos, lineasOmitidasDeBloques, SIN_PIEZA, idPiezaDe, emparejarAbonos, informeAbonos, esMarcaReembolso, aplicarReembolsos, buscarFilaManual, buscarNumeroMalLeido, resolverMatricula, localizarFormula, usaPuntoYComa, compararVersiones, cambiaDiseno,
-    siguienteNumeroDoc, fraccionDto, precioIvaLinea, baseLinea, totalLinea, ivaLinea, totalesDocumento, lineasPresupuesto, lineasPorSincronizar, clientesNuevos, avisosDocumento };
+    siguienteNumeroDoc, fraccionDto, baseLinea, totalLinea, ivaLinea, totalesDocumento, lineasPresupuesto, lineasPorSincronizar, clientesNuevos, avisosDocumento };
 }

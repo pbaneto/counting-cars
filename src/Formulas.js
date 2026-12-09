@@ -98,11 +98,15 @@ const FORMULAS = {
   'Líneas documento': {
     'Precio original + IVA': r => { const P = `${letras_(HOJA.LDOC)['Precio original']}${r}`; return `=IF(${P}="","",ROUND(${P}*(1+IVA),2))`; },
     'Mi precio + IVA': r => { const M = `${letras_(HOJA.LDOC)['Mi precio']}${r}`; return `=IF(${M}="","",ROUND(${M}*(1+IVA),2))`; },
-    // Igual que precioIvaLinea.
-    'Precio cliente + IVA': r => { const P = `${letras_(HOJA.LDOC)['Precio cliente']}${r}`; return `=IF(${P}="","",ROUND(${P}*(1+IVA),2))`; },
-    // Igual que baseLinea y totalLinea. IFERROR: una celda vacía o con texto cuenta 0, nunca da error a los totales.
-    'Base línea': r => { const l = letras_(HOJA.LDOC); return `=IFERROR(ROUND(${l['Cantidad']}${r}*${l['Precio cliente']}${r},2),0)`; },
-    'Total línea': r => { const l = letras_(HOJA.LDOC); return `=IFERROR(ROUND(${l['Cantidad']}${r}*${l['Precio cliente + IVA']}${r},2),0)`; },
+    // Igual que baseLinea y totalLinea. IFERROR: con texto en la cantidad o el precio queda vacía (SUMIFS no la cuenta).
+    'Precio cliente': r => {
+      const l = letras_(HOJA.LDOC), C = `${l['Cantidad']}${r}`, U = `${l['Precio cliente unitario']}${r}`;
+      return `=IF(OR(${C}="",${U}=""),"",IFERROR(ROUND(${C}*${U},2),""))`;
+    },
+    'Precio cliente + IVA': r => {
+      const l = letras_(HOJA.LDOC), C = `${l['Cantidad']}${r}`, U = `${l['Precio cliente unitario']}${r}`;
+      return `=IF(OR(${C}="",${U}=""),"",IFERROR(ROUND(${C}*${U}*(1+IVA),2),""))`;
+    },
   },
 
   'Líneas RM': {

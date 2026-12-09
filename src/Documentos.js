@@ -39,7 +39,7 @@ function nuevoPresupuesto() {
       trabajo = r.toUpperCase();
     }
     const num = conHojaAlDia_(20, () => { const n = crearPresupuesto_(trabajo); mostrarLineas_(n); return n; });
-    toast_(`${num} creado: estas son sus líneas. Cambia el «Precio cliente» (sin IVA) o añade líneas en las filas vacías de abajo, y al terminar pulsa Counting Cars ▸ Generar PDF (desde aquí mismo).`,
+    toast_(`${num} creado: estas son sus líneas. Cambia el «Precio cliente unitario» (sin IVA) o añade líneas en las filas vacías de abajo, y al terminar pulsa Counting Cars ▸ Generar PDF (desde aquí mismo).`,
       '📝 Presupuesto', 15);
   });
 }
@@ -165,13 +165,13 @@ function crearPresupuesto_(trabajo) {
 function formulasTotales_(r) {
   const d = letras_(HOJA.PRES), l = letras_(HOJA.LDOC), fc = ESQUEMA['Líneas documento'].filaCabecera + 1;
   const suma = h => `=${sumaLineas_(l, fc, `'${HOJA.LDOC}'!`, `${d['Nº']}${r}`, h)}`;
-  return { 'Base imponible': loc_(suma('Base línea')), 'IVA': loc_(`=${d['Total']}${r}-${d['Base imponible']}${r}`), 'Total': loc_(suma('Total línea')) };
+  return { 'Base imponible': loc_(suma('Precio cliente')), 'IVA': loc_(`=${d['Total']}${r}-${d['Base imponible']}${r}`), 'Total': loc_(suma('Precio cliente + IVA')) };
 }
 
 function escribirLineas_(num, lineas) {
   const tab = leerTabla_(HOJA.LDOC);
   agregarFilas_(tab, lineas.map(l => ({ 'Nº documento': num, 'Concepto': l.concepto, 'Cantidad': l.cantidad, 'Precio original': l.precioOriginal,
-    'Mi precio': l.miPrecio == null ? '' : l.miPrecio, 'Precio cliente': l.precioCliente, 'ID pieza': l.id || '' })));
+    'Mi precio': l.miPrecio == null ? '' : l.miPrecio, 'Precio cliente unitario': l.precioCliente, 'ID pieza': l.id || '' })));
 }
 
 /**
@@ -202,7 +202,7 @@ function leerDocumento_(num) {
   if (!f) throw new Error(`No existe el documento ${num} en «${HOJA.PRES}» ni en «${HOJA.FACTS}».`);
   const tabL = leerTabla_(HOJA.LDOC);
   const lineas = tabL.filas.filter(x => String(x.v['Nº documento']).trim() === clave).map(x => ({ fila: x.fila,
-    concepto: x.v['Concepto'], cantidad: x.v['Cantidad'], precioOriginal: x.v['Precio original'], miPrecio: x.v['Mi precio'], precioCliente: x.v['Precio cliente'],
+    concepto: x.v['Concepto'], cantidad: x.v['Cantidad'], precioOriginal: x.v['Precio original'], miPrecio: x.v['Mi precio'], precioCliente: x.v['Precio cliente unitario'],
     id: x.v['ID pieza'] }));
   return { docs, fila: f.fila, v: f.v, esFact: docs.nombre === HOJA.FACTS, tabL, lineas };
 }
@@ -382,7 +382,7 @@ function mostrarLineas_(num) {
   ajustarAnchosLineas_(sh);
   sh.showSheet();
   sh.activate();
-  sh.getRange(primera ? primera.fila : tab.libre, tab.map[primera ? 'Precio cliente' : 'Nº documento']).activate();
+  sh.getRange(primera ? primera.fila : tab.libre, tab.map[primera ? 'Precio cliente unitario' : 'Nº documento']).activate();
 }
 
 const PROP_DOC_LINEAS_ = 'DOC_EN_LINEAS';
@@ -426,9 +426,9 @@ function editarLineasDocumento_(r0, n, c0, nc) {
   }
   editadas.forEach(f => {
     const original = parseNumber(f.v['Precio original']);
-    if (f.v['Precio cliente'] !== '' || !Number.isFinite(original)) return;
+    if (f.v['Precio cliente unitario'] !== '' || !Number.isFinite(original)) return;
     sinFiltroSiOculta_(tab.sh, f.fila);
-    tab.sh.getRange(f.fila, tab.map['Precio cliente']).setValue(round2(original));
+    tab.sh.getRange(f.fila, tab.map['Precio cliente unitario']).setValue(round2(original));
   });
   editarConFormulas_(HOJA.LDOC, r0, n, c0, nc);
 }
