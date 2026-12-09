@@ -30,11 +30,10 @@ function fechaEs_(iso) { return iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${
 function htmlDocumento(d) {
   const t = d.taller || {}, c = d.cliente || {}, esFact = d.tipo === 'Factura';
   const filas = d.lineas.map(l => {
-    const imp = importeLinea(l, d.ivaPct), iva = ivaLinea(l, d.ivaPct);
     return `<tr>
       <td>${escHtml_(l.concepto)}</td>
-      <td class="n">${numEs_(l.cantidad)}</td><td class="n">${euros_(parseNumber(l.precioCliente) / (1 + d.ivaPct))}</td>
-      <td class="n">${euros_(imp)}</td><td class="n">${euros_(iva)}</td><td class="n b">${euros_(imp + iva)}</td></tr>`;
+      <td class="n">${numEs_(l.cantidad)}</td><td class="n">${euros_(l.precioCliente)}</td>
+      <td class="n">${euros_(ivaLinea(l, d.ivaPct))}</td><td class="n b">${euros_(totalLinea(l))}</td></tr>`;
   }).join('');
   const linea = xs => xs.filter(Boolean).map(escHtml_).join(' · ');
   const datos = xs => xs.filter(Boolean).join('<br>');
@@ -68,7 +67,7 @@ function htmlDocumento(d) {
 </tr></table>
 ${esFact ? '<div class="titulo">FACTURA</div>' : ''}<div class="refs"${esFact ? ' style="margin-top:0"' : ''}>${refs.join(' &nbsp;·&nbsp; ')}</div>
 <table class="lineas">
-  <tr><th>Concepto</th><th class="n">Cant.</th><th class="n">Precio</th><th class="n">Importe</th><th class="n">${iva}</th><th class="n">Total</th></tr>
+  <tr><th>Concepto</th><th class="n">Cant.</th><th class="n">Precio</th><th class="n">${iva}</th><th class="n">Total</th></tr>
   ${filas}
 </table>
 <table class="tot" style="margin-top:28px"><tr><td style="width:60%"></td><td>

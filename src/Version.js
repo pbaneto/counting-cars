@@ -42,6 +42,16 @@ const MIGRACIONES = {
       .forEach(f => protegerDocumento_(String(f.v['Nº']).trim()));
     log_('INFO', 'actualizarHoja', '18.0.0', `${filas.length} línea(s) de documento recuperadas`);
   },
+  // Líneas documento pierde la columna Importe: lo que se cobra es cantidad × precio cliente. Los totales de
+  // Presupuestos se calculan ahora con eso y se vuelven a escribir.
+  '19.0.0': () => {
+    const sh = hoja_(HOJA.LDOC), fc = ESQUEMA['Líneas documento'].filaCabecera;
+    const c = sh.getRange(fc, 1, 1, Math.max(sh.getLastColumn(), 1)).getValues()[0].map(x => String(x).trim()).indexOf('Importe');
+    if (c >= 0) { sinFiltro_(sh); sh.deleteColumn(c + 1); }
+    delete _letras[HOJA.LDOC];
+    const pres = leerTabla_(HOJA.PRES);
+    pres.filas.filter(f => String(f.v['Nº']).trim()).forEach(f => actualizarFila_(pres, f.fila, formulasTotales_(f.fila)));
+  },
 };
 
 /** Pone la hoja al día con el código. forzarDiseno: aplicar el diseño aunque la versión no haya cambiado (menú). */

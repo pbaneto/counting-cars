@@ -519,7 +519,6 @@ function formatoLineasDoc_() {
   cf('Mi precio', { fmt: FMT.euro, gris: true });
   cf('Mi precio + IVA', { fmt: FMT.euro, gris: true });
   cf('Precio cliente', { fmt: FMT.euro });
-  cf('Importe', { fmt: FMT.euro, gris: true });
   cf('IVA', { fmt: FMT.euro, gris: true });
   panelTotalesDocumento_(sh, letras_(HOJA.LDOC), fc);
   ajustarAnchosLineas_(sh);
@@ -536,14 +535,17 @@ function ajustarAnchosLineas_(sh) {
 }
 
 /**
- * Encima de la cabecera de «Líneas documento»: base, IVA y total. SUBTOTAL suma sólo las filas visibles, y la pestaña
- * se abre filtrada por un documento (mostrarLineas_), así que son los totales de ese documento.
- * Va en las columnas A-C: Presupuestos y Facturas suman Importe e IVA de la columna entera filtrando por el Nº de la
- * columna A, y un número aquí nunca coincide con un Nº de documento.
+ * Encima de la cabecera de «Líneas documento»: base, IVA y total de las filas visibles, y la pestaña se abre filtrada
+ * por un documento (mostrarLineas_), así que son los totales de ese documento.
+ * Va en las columnas A-C: Presupuestos suma el IVA de la columna entera filtrando por el Nº de la columna A, y un
+ * número aquí nunca coincide con un Nº de documento.
  */
 function panelTotalesDocumento_(sh, l, fc) {
-  const suma = h => `=SUBTOTAL(109,$${l[h]}$${fc + 1}:$${l[h]})`;
-  const cols = [['Total sin IVA', suma('Importe')], ['IVA', suma('IVA')], ['Total con IVA', '=A2+B2']];
+  // Sólo las filas que se ven (las del documento por el que está filtrada): SUBTOTAL(103) de cada fila vale 1 si se ve.
+  const desde = fc + 1, rango = h => `$${l[h]}$${desde}:$${l[h]}`;
+  const visibles = `SUBTOTAL(103,OFFSET($${l['Nº documento']}$${desde},ROW(${rango('Nº documento')})-${desde},0))`;
+  const total = `=SUMPRODUCT(${visibles},IFERROR(ROUND(${rango('Cantidad')}*${rango('Precio cliente')},2),0))`;
+  const cols = [['Total sin IVA', '=C2-B2'], ['IVA', `=SUBTOTAL(109,${rango('IVA')})`], ['Total con IVA', total]];
   sh.getRange(1, 1, fc - 1, sh.getMaxColumns()).breakApart().clearContent().clearFormat().clearDataValidations();
   sh.getRange(1, 1, 1, cols.length).setValues([cols.map(c => c[0])])
     .setBackground(colorCab_(sh.getName())).setFontColor('#ffffff').setFontWeight('bold').setHorizontalAlignment('center');

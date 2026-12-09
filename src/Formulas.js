@@ -102,11 +102,11 @@ const FORMULAS = {
       return `=IF(${P}="","",ROUND(${P}*(1-N(${l['Mi descuento']}${r})),2))`;
     },
     'Mi precio + IVA': r => { const M = `${letras_(HOJA.LDOC)['Mi precio']}${r}`; return `=IF(${M}="","",ROUND(${M}*(1+IVA),2))`; },
-    'Importe': r => {
-      const l = letras_(HOJA.LDOC), C = `${l['Cantidad']}${r}`, P = `${l['Precio cliente']}${r}`;
-      return `=IF(OR(${C}="",${P}=""),"",ROUND(${C}*${P}/(1+IVA),2))`;
+    // IVA que va dentro del total de la línea (cantidad × precio cliente, que lleva IVA). Igual que ivaLinea.
+    'IVA': r => {
+      const l = letras_(HOJA.LDOC), C = `${l['Cantidad']}${r}`, P = `${l['Precio cliente']}${r}`, T = `ROUND(${C}*${P},2)`;
+      return `=IF(OR(${C}="",${P}=""),"",ROUND(${T}-${T}/(1+IVA),2))`;
     },
-    'IVA': r => { const I = `${letras_(HOJA.LDOC)['Importe']}${r}`; return `=IF(${I}="","",ROUND(${I}*IVA,2))`; },
   },
 
   'Líneas RM': {

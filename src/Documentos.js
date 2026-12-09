@@ -154,11 +154,16 @@ function crearPresupuesto_(trabajo) {
   return num;
 }
 
-/** Totales de un presupuesto: fórmulas sobre Líneas documento (se ven al momento al cambiar una línea). */
+/**
+ * Totales de un presupuesto: fórmulas sobre Líneas documento (se ven al momento al cambiar una línea). Total = suma de
+ * cantidad × precio cliente de sus líneas (redondeada línea a línea, como totalesDocumento); base = total − IVA.
+ */
 function formulasTotales_(r) {
-  const d = letras_(HOJA.PRES), l = letras_(HOJA.LDOC), L = `'${HOJA.LDOC}'`;
-  const suma = h => `ROUND(SUMIFS(${L}!$${l[h]}:$${l[h]},${L}!$${l['Nº documento']}:$${l['Nº documento']},${d['Nº']}${r}),2)`;
-  return { 'Base imponible': loc_(`=${suma('Importe')}`), 'IVA': loc_(`=${suma('IVA')}`), 'Total': loc_(`=${d['Base imponible']}${r}+${d['IVA']}${r}`) };
+  const d = letras_(HOJA.PRES), l = letras_(HOJA.LDOC), L = `'${HOJA.LDOC}'`, fc = ESQUEMA['Líneas documento'].filaCabecera + 1;
+  const col = h => `${L}!$${l[h]}$${fc}:$${l[h]}`;
+  const total = `ROUND(SUMPRODUCT((${col('Nº documento')}=${d['Nº']}${r})*IFERROR(ROUND(${col('Cantidad')}*${col('Precio cliente')},2),0)),2)`;
+  const iva = `ROUND(SUMIFS(${L}!$${l['IVA']}:$${l['IVA']},${L}!$${l['Nº documento']}:$${l['Nº documento']},${d['Nº']}${r}),2)`;
+  return { 'Base imponible': loc_(`=${d['Total']}${r}-${d['IVA']}${r}`), 'IVA': loc_(`=${iva}`), 'Total': loc_(`=${total}`) };
 }
 
 function escribirLineas_(num, lineas) {
