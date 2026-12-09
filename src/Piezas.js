@@ -142,8 +142,9 @@ function sincronizarPiezas_(tabP, alb) {
   tabP.filas.forEach(f => {
     const i = f.fila - desde, a = alb[normAlbaran(f.v['Nº albarán'])] || {}, sin = parseNumber(f.v['Precio sin IVA']);
     const con = Number.isFinite(sin) ? round2(sin * (1 + iva)) : f.v['Precio con IVA'], cant = cantidadPieza_(f.v);
+    // Lo que no es una fecha (p. ej. FALSE de una casilla que se coló al insertar la columna junto a Reembolso) se vacía.
     const propia = aISO_(f.v['Fecha']), fecha = propia || a.fecha || '';
-    const nuevo = { 'Mes': fecha ? mesDe(fecha) : f.v['Mes'], 'Fecha': propia || !fecha ? f.v['Fecha'] : aFecha_(fecha), 'Matrícula': a.matricula || normPlate(f.v['Matrícula']), 'Proveedor': a.proveedor || f.v['Proveedor'], 'Precio con IVA': con,
+    const nuevo = { 'Mes': fecha ? mesDe(fecha) : typeof f.v['Mes'] === 'string' ? f.v['Mes'] : '', 'Fecha': propia ? f.v['Fecha'] : aFecha_(fecha), 'Matrícula': a.matricula || normPlate(f.v['Matrícula']), 'Proveedor': a.proveedor || f.v['Proveedor'], 'Precio con IVA': con,
       'Precio unitario con IVA': Number.isFinite(sin) ? round2(con / cant) : f.v['Precio unitario con IVA'] };
     hs.forEach(h => { if (nuevo[h] !== cols[h][i][0]) { cols[h][i][0] = nuevo[h]; f.v[h] = nuevo[h]; cambios[h]++; } });
   });

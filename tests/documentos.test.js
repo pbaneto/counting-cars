@@ -471,6 +471,11 @@ test('migración 26.0.0: Piezas gana Fecha; una pieza escrita con la hoja sin ac
   assert.ok(filas(e, 'Albaranes').some(x => x['Nº albarán'] === 'M-0001' && x['Proveedor'] === 'Otros'));
   assert.ok(Math.abs(nueva['Precio sin IVA'] - 200) < 1e-9 && nueva['Precio con IVA'] === 242, 'precios desde el unitario con IVA');
   assert.ok(nueva['ID'] !== '' && e.run(`aISO_(leerTabla_('Piezas').filas[${antes.length}].v['Fecha'])`) === e.run('hoyISO_()'), 'ID y fecha de hoy');
+  // Una casilla FALSE colada en Mes y Fecha (al insertar las columnas junto a Reembolso) se vacía: Fecha exige una fecha
+  const m = plano(e.run(`leerTabla_('Piezas').map`)), rr = antes.length + 3;
+  [['Mes', false], ['Fecha', false], ['Nº albarán', 'NOESTA'], ['Descripción', 'Suelta']].forEach(([h, v]) => pz.put(rr, m[h], v));
+  e.run('sincronizarPiezas_()');
+  assert.deepEqual([pz.valor(rr, m['Mes']), pz.valor(rr, m['Fecha'])], ['', '']);
 });
 
 test('hoja en español: fórmulas con ";"', () => {

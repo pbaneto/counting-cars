@@ -18,6 +18,8 @@ const PROP_DISENO_PENDIENTE_ = 'DISENO_PENDIENTE';
  * versión guardada en la hoja impide que vuelva a hacer falta.
  */
 const MIGRACIONES = {
+  // Mes y Fecha de Piezas con FALSE (casilla de Reembolso copiada al insertar las columnas): «No válido» en Fecha.
+  '26.0.1': () => sincronizarPiezas_(),
   // Piezas: columna Fecha detrás de Mes (la del albarán en las que ya hay). Y las piezas escritas mientras la hoja estaba
   // sin actualizar (alEditar falló: aún no había columna Mes) se procesan ahora: albarán, precios, ID.
   '26.0.0': () => {
