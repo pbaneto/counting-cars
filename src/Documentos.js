@@ -135,7 +135,7 @@ function crearPresupuesto_(trabajo) {
   leerTabla_(HOJA.ALB).filas.filter(f => mismoTrabajo_(f.v['Nº trabajo'], trabajo)).forEach(a => {
     const num = normAlbaran(a.v['Nº albarán']), ps = num ? piezasDeAlbaran_(tabP, num) : [];
     if (ps.length) ps.forEach(p => piezas.push({ albaran: num, descripcion: p.v['Descripción'], cantidad: p.v['Cantidad'], precioBase: p.v['Precio base'],
-      descuento: p.v['Descuento aplicado'], costeSinIva: p.v['Precio descontado sin IVA'], reembolso: p.v['Reembolso'] === true }));
+      descuento: p.v['Dto'], costeSinIva: p.v['Precio descontado sin IVA'], reembolso: p.v['Reembolso'] === true }));
     else sinPiezas.push({ albaran: num, proveedor: a.v['Proveedor'], precioConIva: a.v['Precio con IVA'] });
   });
   const coche = leerTabla_(HOJA.COCHES).filas.find(f => normPlate(f.v['Matrícula']) === matricula);

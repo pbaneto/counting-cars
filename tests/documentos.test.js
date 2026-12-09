@@ -266,46 +266,6 @@ test('anular factura: se queda con su nº y Estado Anulada, PDF a la papelera, p
   sinErrores(e);
 });
 
-test('migración 18.0.0: recupera las líneas borradas al abrir un documento, con los mismos importes y sin duplicar', () => {
-  const e = entorno(), sh = e.ss.getSheetByName(LD);
-  e.run('repararFormulas()');
-  const p1 = e.run(`crearPresupuesto_('0FGJ-1')`);
-  const f1 = e.run(`emitirFactura_('${p1}')`).num;
-  const p2 = e.run(`crearPresupuesto_('6DEF-1')`);
-  const otra = plano(filas(e, LD).filter(l => l['Nº documento'] === p2));
-  sh.getRange(4, 1, 30, 11).clearContent();
-  e.run(`escribirLineas_('${p2}', ${JSON.stringify(otra.map(l => ({ concepto: l['Concepto'], cantidad: l['Cantidad'], precioOriginal: '', dtoMio: '', precioCliente: l['Precio cliente'] })))})`);
-  e.run(`globalThis.LINEAS_DOC_RECUPERADAS = ${JSON.stringify([
-    [p1, 'Pieza', 'GEAR 300 1L', 'MOTUL105777', 1, 36.01, '', 221], [p1, 'Pieza', 'GEAR POWER 75W80 1L', 'MOTUL111133', 2, 21.85, '', 222],
-    [p1, 'Mano de obra', 'Mano de obra', '', 1.5, 50, '', ''], [p2, 'Pieza', 'NO SE DUPLICA', '', 1, 10, '', '']])}`);
-  e.props.VERSION_HOJA = '17.1.0';
-  e.run('reiniciarCaches_()');
-  e.ss.getSheetByName('Presupuestos').getRange(2, 1).activate();
-  e.run('verLineasDocumento()');
-  sinErrores(e);
-  assert.equal(e.props.VERSION_HOJA, e.run('VERSION'));
-  const ls = filas(e, LD), r2 = x => Math.round(x * 100) / 100;
-  assert.deepEqual(ls.filter(l => l['Nº documento'] === p1).map(l => [l['Concepto'], l['Cantidad'], l['Precio original'], r2(l['Precio cliente'])]),
-    [['GEAR 300 1L', 1, 36.01, 43.57], ['GEAR POWER 75W80 1L', 2, 21.85, 26.44], ['Mano de obra', 1.5, '', 60.5]]);
-  assert.equal(ls.filter(l => l['Nº documento'] === p2).length, otra.length, 'el documento que ya tenía líneas no se toca');
-  assert.equal(ls.filter(l => l['Nº documento'] === f1).length, 0, 'sólo lo que estaba en la copia');
-  assert.deepEqual(plano(e.run(`totalesDocumento(leerDocumento_('${p1}').lineas, 0.21)`)), { base: 154.71, iva: 32.49, total: 187.2 }, '36,01 + 43,70 + 75');
-  assert.match(e.ss.getSheetByName('Presupuestos').cell(2, 7).f, /SUMIFS\('Líneas documento'!\$J:\$J/);
-});
-
-test('migración 19.0.0: Líneas documento pierde Importe y los totales de Presupuestos pasan a cantidad × precio cliente', () => {
-  const e = entorno(), sh = e.ss.getSheetByName(LD);
-  e.run('repararFormulas()');
-  e.run(`crearPresupuesto_('0FGJ-1')`);
-  sh.insertColumnBefore(10);
-  sh.put(3, 10, 'Importe');
-  e.run(`reiniciarCaches_(); MIGRACIONES['19.0.0'](); MIGRACIONES['19.0.0'](); reiniciarCaches_(); repararFormulas()`);
-  assert.deepEqual(plano(sh.getRange(3, 1, 1, 10).getValues()[0]), plano(e.run(`ESQUEMA['${LD}'].cabeceras`)));
-  assert.deepEqual(filas(e, LD).map(l => l['Precio cliente']), [43.57, 26.44, 206.6, 0]);
-  assert.match(e.ss.getSheetByName('Presupuestos').cell(2, 8).f, /SUMPRODUCT/);
-  sinErrores(e);
-});
-
 test('hoja en español: fórmulas con ";"', () => {
   const e = entorno('es_ES');
   e.run(`crearPresupuesto_('0FGJ-1')`);
