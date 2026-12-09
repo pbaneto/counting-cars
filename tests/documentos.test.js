@@ -352,6 +352,14 @@ test('pieza comprada fuera de RM escrita en Piezas: crea su albarán (Otros, M-0
   escribir(r2 + 3, { 'Nº albarán': rm['Nº albarán'], 'Matrícula': '1234ABC', 'Descripción': 'Tornillo', 'Cantidad': 1, 'Precio descontado con IVA': 1.21 });
   assert.equal(filas(e, 'Albaranes').length, n);
   assert.equal(filas(e, 'Albaranes').find(a => a['Nº albarán'] === rm['Nº albarán'])['Matrícula'], rm['Matrícula']);
+  // Con precio base (y cantidad y descuento): los precios descontados se rellenan solos, y se rehacen al cambiar el descuento
+  const r3 = r2 + 4;
+  escribir(r3, { 'Nº albarán': 'M-0001', 'Descripción': 'Válvulas', 'Cantidad': 4, 'Precio base': 5 });
+  assert.deepEqual([sh.valor(r3, m['Precio descontado sin IVA']), sh.valor(r3, m['Precio descontado con IVA'])], [20, 24.2]);
+  escribir(r3, { 'Dto': 0.25 });
+  assert.deepEqual([sh.valor(r3, m['Precio descontado sin IVA']), sh.valor(r3, m['Precio descontado con IVA'])], [15, 18.15]);
+  escribir(r3, { 'Precio descontado con IVA': 12.1 });
+  assert.equal(sh.valor(r3, m['Precio descontado sin IVA']), 10, 'lo escrito a mano manda');
   // Presupuesto del trabajo: las piezas con su nombre y su precio por unidad sin IVA
   const num = e.run(`crearPresupuesto_('0FGJ-1')`);
   const ls = filas(e, LD).filter(l => l['Nº documento'] === num);

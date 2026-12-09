@@ -239,6 +239,13 @@ function editarPiezas_(r0, n, c0, nc) {
     if (filaConDatos_(vals)) avisarColumnaAutomatica_(tab, asegurarFila_(tab, r, formulasFila), c0, nc);
     // Sin redondear: así el con IVA que calcula sincronizarPiezas_ es lo escrito.
     if (Number.isFinite(conIva) && (!tocada_(tab, 'Precio descontado sin IVA', c0, nc) || g('Precio descontado sin IVA') === '')) set('Precio descontado sin IVA', conIva / (1 + cfgNum_('IVA')));
+    // Precio base, cantidad o descuento cambiados (sin escribir a la vez el precio descontado): se recalcula el de la línea.
+    const base = parseNumber(g('Precio base'));
+    if (['Precio base', 'Cantidad', 'Dto'].some(h => tocada_(tab, h, c0, nc)) && Number.isFinite(base) &&
+      !tocada_(tab, 'Precio descontado sin IVA', c0, nc) && !tocada_(tab, 'Precio descontado con IVA', c0, nc)) {
+      const cant = parseNumber(g('Cantidad')) > 0 ? parseNumber(g('Cantidad')) : 1, dto = g('Dto') === '' ? 0 : fraccionDto(g('Dto'));
+      set('Precio descontado sin IVA', round2(base * cant * (1 - (Number.isFinite(dto) ? dto : 0))));
+    }
     let num = normAlbaran(g('Nº albarán'));
     if (matEscrita && !num) { num = siguienteAlbaranManual_(); set('Nº albarán', num); }
     if (String(g('Nº albarán')) !== num) { tab.sh.getRange(r, tab.map['Nº albarán']).setNumberFormat('@'); set('Nº albarán', num); }
