@@ -5,8 +5,8 @@ function filaPieza_(l, num, hoy, origen) {
     'Reembolso': l.reembolso === true, 'Nº albarán': num, 'Referencia pieza': l.referencia, 'Descripción': l.descripcion, 'Marca': l.marca || '',
     'Cantidad': l.cantidad == null ? '' : l.cantidad, 'Precio base': l.precio_unitario == null ? '' : l.precio_unitario,
     'Dto': l.descuento_pct == null ? '' : l.descuento_pct / 100,
-    'Precio descontado sin IVA': l.importe,
-    'Precio descontado con IVA': Number.isFinite(parseNumber(l.importe)) ? round2(parseNumber(l.importe) * (1 + cfgNum_('IVA'))) : '',
+    'Precio sin IVA': l.importe,
+    'Precio con IVA': Number.isFinite(parseNumber(l.importe)) ? round2(parseNumber(l.importe) * (1 + cfgNum_('IVA'))) : '',
     'Fecha reembolso': l.reembolso === true ? aFecha_(hoy) : '', 'Origen': origen,
   };
 }
@@ -90,19 +90,24 @@ function siguienteAlbaranManual_() {
 function albaranDePiezas_(num, matricula, proveedor) {
   let alb = leerTabla_(HOJA.ALB);
   if (alb.filas.some(f => normAlbaran(f.v['Nº albarán']) === num)) return null;
-  const tabP = leerTabla_(HOJA.PIEZAS), p = letras_(HOJA.PIEZAS);
-  const suma = round2(piezasDeAlbaran_(tabP, num).reduce((s, x) => s + (parseNumber(x.v['Precio descontado sin IVA']) || 0), 0) * (1 + cfgNum_('IVA')));
+  const tabP = leerTabla_(HOJA.PIEZAS);
+  const suma = round2(piezasDeAlbaran_(tabP, num).reduce((s, x) => s + (parseNumber(x.v['Precio sin IVA']) || 0), 0) * (1 + cfgNum_('IVA')));
   // Precio provisional (al menos 0,01): editarAlbaranes_ sólo asigna trabajo a un albarán con precio.
   const [fila] = agregarFilas_(alb, [{ 'Fecha albarán': aFecha_(hoyISO_()), 'Proveedor': proveedor || 'Otros', 'Nº albarán': num, 'Matrícula': matricula, 'Precio con IVA': suma || 0.01 }]);
   alb.sh.getRange(fila, alb.map['Nº albarán']).setNumberFormat('@').setValue(num);
   editarAlbaranes_(fila, 1, 1, anchoTabla_(alb));
   alb = leerTabla_(HOJA.ALB);
-  const lit = num.replace(/"/g, '""'), col = h => `Piezas!$${p[h]}:$${p[h]}`;  // nº escrito: ordenar Albaranes no la rompe
-  alb.sh.getRange(fila, alb.map['Precio con IVA']).setFormula(loc_(`=ROUND(SUMIFS(${col('Precio descontado con IVA')},${col('Nº albarán')},"${lit}"),2)`));
+  alb.sh.getRange(fila, alb.map['Precio con IVA']).setFormula(formulaAlbaranManual_(num));
   const v = alb.filas.find(f => f.fila === fila).v;
   log_('INFO', 'alEditar', `${HOJA.ALB}!${fila}`, `Albarán ${num} (${v['Proveedor']}) creado desde Piezas para ${v['Matrícula']}, trabajo ${v['Nº trabajo'] || '—'}`);
   toast_(`Albarán ${num} creado en Albaranes (${v['Proveedor']}, trabajo ${v['Nº trabajo'] || '—'}). Las piezas con el nº ${num} van a ese albarán.`, '🧾 Albarán nuevo', 8);
   return { fila, matricula: normPlate(v['Matrícula']), proveedor: String(v['Proveedor'] || '').trim() };
+}
+
+/** Precio con IVA de un albarán creado desde Piezas: la suma de sus piezas. El nº va escrito: ordenar Albaranes no la rompe. */
+function formulaAlbaranManual_(num) {
+  const p = letras_(HOJA.PIEZAS), col = h => `Piezas!$${p[h]}:$${p[h]}`;
+  return loc_(`=ROUND(SUMIFS(${col('Precio con IVA')},${col('Nº albarán')},"${String(num).replace(/"/g, '""')}"),2)`);
 }
 
 /** {nº albarán: {fila, matricula, proveedor}} de los albaranes de Albaranes. */
@@ -117,7 +122,7 @@ function datosAlbaranes_(tabAlb) {
 
 /**
  * Pone al día columnas de Piezas que son valores (no fórmulas, para poder escribirlas a mano): Matrícula y Proveedor
- * = los de su albarán (si está en Albaranes y los tiene), Precio descontado con IVA = sin IVA × (1 + IVA) y Precio
+ * = los de su albarán (si está en Albaranes y los tiene), Precio con IVA = sin IVA × (1 + IVA) y Precio
  * unitario con IVA = con IVA ÷ cantidad. Se llama
  * tras escanear y tras editar Piezas, Albaranes o Trabajos. Una sola escritura por columna, y sólo si algo cambia.
  * Con tabP y alb ya leídos no lee nada (editarPiezas_: en Sheets, leer después de escribir espera al recálculo).
@@ -127,16 +132,16 @@ function sincronizarPiezas_(tabP, alb) {
   if (!tabP.filas.length) return 0;
   alb = alb || datosAlbaranes_();
   const iva = cfgNum_('IVA'), desde = tabP.fc + 1, hasta = Math.max(...tabP.filas.map(f => f.fila));
-  const hs = ['Matrícula', 'Proveedor', 'Precio descontado con IVA', 'Precio unitario con IVA'], cols = {}, cambios = {};
+  const hs = ['Matrícula', 'Proveedor', 'Precio con IVA', 'Precio unitario con IVA'], cols = {}, cambios = {};
   hs.forEach(h => {
     cambios[h] = 0;
     cols[h] = [];
     for (let r = desde; r <= hasta; r++) { const x = (tabP.valores[r - 1] || [])[tabP.map[h] - 1]; cols[h].push([x == null ? '' : x]); }
   });
   tabP.filas.forEach(f => {
-    const i = f.fila - desde, a = alb[normAlbaran(f.v['Nº albarán'])] || {}, sin = parseNumber(f.v['Precio descontado sin IVA']);
-    const con = Number.isFinite(sin) ? round2(sin * (1 + iva)) : f.v['Precio descontado con IVA'], cant = cantidadPieza_(f.v);
-    const nuevo = { 'Matrícula': a.matricula || normPlate(f.v['Matrícula']), 'Proveedor': a.proveedor || f.v['Proveedor'], 'Precio descontado con IVA': con,
+    const i = f.fila - desde, a = alb[normAlbaran(f.v['Nº albarán'])] || {}, sin = parseNumber(f.v['Precio sin IVA']);
+    const con = Number.isFinite(sin) ? round2(sin * (1 + iva)) : f.v['Precio con IVA'], cant = cantidadPieza_(f.v);
+    const nuevo = { 'Matrícula': a.matricula || normPlate(f.v['Matrícula']), 'Proveedor': a.proveedor || f.v['Proveedor'], 'Precio con IVA': con,
       'Precio unitario con IVA': Number.isFinite(sin) ? round2(con / cant) : f.v['Precio unitario con IVA'] };
     hs.forEach(h => { if (nuevo[h] !== cols[h][i][0]) { cols[h][i][0] = nuevo[h]; f.v[h] = nuevo[h]; cambios[h]++; } });
   });
@@ -150,10 +155,10 @@ function sincronizarPiezas_(tabP, alb) {
 function cantidadPieza_(v) { const c = parseNumber(v['Cantidad']); return c > 0 ? c : 1; }
 
 /**
- * Precios de una pieza editada a mano: según el que se haya escrito, el precio descontado sin IVA de la línea (del que
- * salen, en sincronizarPiezas_, el con IVA y el unitario con IVA) y el precio base (por unidad, sin IVA, antes del Dto).
- * Si se escriben varios a la vez manda el primero de: con IVA, unitario con IVA, sin IVA; el precio base (o la cantidad o
- * el Dto) sólo si no se ha escrito ninguno. Sin redondear lo que se deduce, para que lo escrito salga tal cual.
+ * Precios de una pieza editada a mano: según el que se haya escrito, el precio sin IVA de la línea (del que salen, en
+ * sincronizarPiezas_, el con IVA y el unitario con IVA) y el precio base (oculto: por unidad, sin IVA, antes del Dto).
+ * Si se escriben varios a la vez manda el primero de: con IVA, unitario con IVA, sin IVA. Si sólo cambia la cantidad, se
+ * mantiene el precio por unidad (el base o, si no hay, el unitario con IVA). Sin redondear lo que se deduce, para que lo escrito salga tal cual.
  * Devuelve {sin, base} con lo que hay que escribir (base undefined: no se toca), o null si no hay nada que calcular.
  */
 function preciosPieza(v, tocadas, iva) {
@@ -161,10 +166,11 @@ function preciosPieza(v, tocadas, iva) {
   const cant = parseNumber(v['Cantidad']) > 0 ? parseNumber(v['Cantidad']) : 1;
   const d = v['Dto'] === '' || v['Dto'] == null ? 0 : fraccionDto(v['Dto']), dto = Number.isFinite(d) && d < 1 ? d : 0;
   const conBase = sin => ({ sin, base: sin / cant / (1 - dto) });
-  if (escrito('Precio descontado con IVA')) return conBase(num('Precio descontado con IVA') / (1 + iva));
+  if (escrito('Precio con IVA')) return conBase(num('Precio con IVA') / (1 + iva));
   if (escrito('Precio unitario con IVA')) return conBase(num('Precio unitario con IVA') * cant / (1 + iva));
-  if (escrito('Precio descontado sin IVA')) return conBase(num('Precio descontado sin IVA'));
+  if (escrito('Precio sin IVA')) return conBase(num('Precio sin IVA'));
   if (['Precio base', 'Cantidad', 'Dto'].some(h => tocadas.indexOf(h) >= 0) && Number.isFinite(num('Precio base')))
     return { sin: round2(num('Precio base') * cant * (1 - dto)), base: undefined };
+  if (tocadas.indexOf('Cantidad') >= 0 && Number.isFinite(num('Precio unitario con IVA'))) return conBase(num('Precio unitario con IVA') * cant / (1 + iva));
   return null;
 }

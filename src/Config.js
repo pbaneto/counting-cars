@@ -13,7 +13,7 @@ const TZ = 'Europe/Madrid';
  *  - MENOR: sólo diseño (formato, colores, fórmulas, paneles): la hoja lo reaplica sola.
  *  - PARCHE: arreglo de código que no toca la hoja.
  */
-const VERSION = '23.3.0';
+const VERSION = '24.0.0';
 
 const HOJA = {
   ALB: 'Albaranes', TRAB: 'Trabajos', PIEZAS: 'Piezas', ABONOS: 'Abonos', CUADRE: 'Cuadre RM', COCHES: 'Coches', RESUMEN: 'Resumen',
@@ -43,12 +43,14 @@ const ESQUEMA = {
   'Piezas': {
     // ID: número fijo de cada pieza, lo pone el script (ver idsPiezas_). No cuenta como dato: una fila vaciada a mano que
     // conserve su ID es una fila vacía.
-    cabeceras: ['Reembolso', 'Matrícula', 'Nº albarán', 'Referencia pieza', 'Descripción', 'Marca', 'Cantidad', 'Precio base', 'Dto',
-      'Precio descontado sin IVA', 'Precio descontado con IVA', 'Precio unitario con IVA', 'Fecha reembolso', 'Abonada a mano', 'Proveedor', 'Origen', 'Avisos', 'ID'],
-    // Matrícula, Proveedor, Precio descontado con IVA y Precio unitario con IVA: valores que pone sincronizarPiezas_; en
-    // blanco porque en una pieza comprada fuera de RM se escriben a mano (y crean su albarán, ver albaranDePiezas_).
-    entradas: ['Reembolso', 'Matrícula', 'Nº albarán', 'Referencia pieza', 'Descripción', 'Marca', 'Cantidad', 'Precio base', 'Dto', 'Precio descontado con IVA', 'Precio unitario con IVA', 'Proveedor',
-      'Precio descontado sin IVA', 'Fecha reembolso', 'Abonada a mano', 'Origen'],
+    // Precios: lo que me cuesta la pieza, con el descuento ya aplicado. Precio sin IVA y Precio con IVA son de la línea
+    // entera (cantidad incluida). Precio base (PVP por unidad, sin IVA) y Dto se guardan ocultos: el PVP es el precio
+    // cliente por defecto del presupuesto. Fecha reembolso, oculta: la usa Abonos (Fecha solicitud, días pendiente).
+    cabeceras: ['Reembolso', 'Matrícula', 'Nº albarán', 'Referencia pieza', 'Descripción', 'Marca', 'Cantidad', 'Precio unitario con IVA',
+      'Precio sin IVA', 'Precio con IVA', 'Abonada a mano', 'Proveedor', 'Origen', 'Avisos', 'Precio base', 'Dto', 'Fecha reembolso', 'ID'],
+    visibles: 14,
+    entradas: ['Reembolso', 'Matrícula', 'Nº albarán', 'Referencia pieza', 'Descripción', 'Marca', 'Cantidad', 'Precio unitario con IVA',
+      'Precio sin IVA', 'Precio con IVA', 'Abonada a mano', 'Proveedor', 'Origen', 'Precio base', 'Dto', 'Fecha reembolso'],
     casillas: ['Reembolso'],
     filasFormato: 4000,
   },
@@ -65,10 +67,12 @@ const ESQUEMA = {
   },
   'Presupuestos': {
     // Una fila por presupuesto: nº al crearlo (P-2026-0001) y totales por fórmula sobre sus líneas.
+    // IDs incluidos (oculta): las piezas y albaranes que ya se han puesto alguna vez en sus líneas. Al reabrirlo sólo se
+    // añade lo que no está ahí: una línea borrada a mano no vuelve.
     cabeceras: ['Nº', 'Fecha', 'Cliente', 'Matrícula', 'Nº trabajo', 'Base imponible', 'IVA', 'Total', 'Estado', 'Ver PDF',
-      'Factura', 'Avisos', 'Enlace PDF'],
+      'Factura', 'Avisos', 'Enlace PDF', 'IDs incluidos'],
     visibles: 12,
-    entradas: ['Nº', 'Fecha', 'Cliente', 'Matrícula', 'Nº trabajo', 'Estado', 'Ver PDF', 'Factura', 'Avisos', 'Enlace PDF'],
+    entradas: ['Nº', 'Fecha', 'Cliente', 'Matrícula', 'Nº trabajo', 'Estado', 'Ver PDF', 'Factura', 'Avisos', 'Enlace PDF', 'IDs incluidos'],
     filasFormato: 0,
   },
   'Facturas': {
@@ -83,14 +87,13 @@ const ESQUEMA = {
   },
   'Líneas documento': {
     filaCabecera: 3,  // filas 1-2: totales del documento que se está editando (ver panelTotalesDocumento_)
-    // Precios por unidad. Lo que paga el cliente por unidad es «Precio cliente unitario» (sin IVA): se rellena con el precio original
-    // y se cambia a mano. Precio original y mi precio son para ver el margen; no salen en el PDF. ID pieza (oculta):
-    // de qué pieza es cada línea, para añadir al reabrir un presupuesto las de albaranes que llegan después.
-    // Precio cliente = cantidad × unitario y Precio cliente + IVA, de la línea entera: lo que suman los totales.
-    cabeceras: ['Nº documento', 'Concepto', 'Cantidad', 'Precio original', 'Precio original + IVA', 'Mi precio', 'Mi precio + IVA',
-      'Precio cliente unitario', 'Precio cliente', 'Precio cliente + IVA', 'ID pieza'],
-    visibles: 10,
-    entradas: ['Nº documento', 'Concepto', 'Cantidad', 'Precio original', 'Mi precio', 'Precio cliente unitario', 'ID pieza'],
+    // Lo que paga el cliente por unidad es «Precio cliente unitario» (sin IVA): al crear la línea, el PVP de la pieza; se
+    // cambia a mano. Precio cliente (+ IVA) y Mi precio (+ IVA): de la línea entera (cantidad incluida); mi precio no sale
+    // en el PDF. Ocultas: Nº documento (el documento abierto está en el panel de arriba) e ID pieza (de qué pieza es cada línea).
+    cabeceras: ['Nº documento', 'Concepto', 'Cantidad', 'Precio cliente unitario', 'Precio cliente', 'Precio cliente + IVA', 'Mi precio', 'Mi precio + IVA', 'ID pieza'],
+    visibles: 8,
+    ocultas: ['Nº documento'],
+    entradas: ['Nº documento', 'Concepto', 'Cantidad', 'Precio cliente unitario', 'Mi precio', 'ID pieza'],
     filasFormato: 3000,
   },
   'Facturas RM': {

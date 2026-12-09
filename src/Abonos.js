@@ -90,7 +90,7 @@ function piezasParaAbonos_(tabP, tabA, plateDe) {
   tabA.filas.forEach(f => { const n = normAlbaran(f.v['Nº albarán']); if (n) proveedorDe[n] = f.v['Proveedor']; });
   return tabP.filas.filter(p => String(proveedorDe[normAlbaran(p.v['Nº albarán'])] || 'RM') !== 'Otros').map(p => {
     const alb = normAlbaran(p.v['Nº albarán']);
-    return { id: p.v['ID'], fila: p.fila, albaran: alb, ref: p.v['Referencia pieza'], desc: p.v['Descripción'], sinIva: p.v['Precio descontado sin IVA'],
+    return { id: p.v['ID'], fila: p.fila, albaran: alb, ref: p.v['Referencia pieza'], desc: p.v['Descripción'], sinIva: p.v['Precio sin IVA'],
       solicitada: p.v['Reembolso'] === true && !!alb, fechaSolicitud: aISO_(p.v['Fecha reembolso']), abonadaAMano: aISO_(p.v['Abonada a mano']),
       matricula: p.v['Matrícula'] || plateDe[alb] || '' };
   });

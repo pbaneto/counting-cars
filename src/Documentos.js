@@ -38,6 +38,7 @@ function nuevoPresupuesto() {
       if (!r) return;
       trabajo = r.toUpperCase();
     }
+    if (!pedirClienteSiFalta_(trabajo)) return;
     const num = conHojaAlDia_(20, () => { const n = crearPresupuesto_(trabajo); mostrarLineas_(n); return n; });
     toast_(`${num} creado: estas son sus líneas. Cambia el «Precio cliente unitario» (sin IVA) o añade líneas en las filas vacías de abajo, y al terminar pulsa Counting Cars ▸ Generar PDF (desde aquí mismo).`,
       '📝 Presupuesto', 15);
@@ -97,6 +98,26 @@ function verFichaCliente() {
   });
 }
 
+/**
+ * Si el coche del trabajo no tiene cliente en Coches, lo pregunta y lo apunta allí (en vez de parar con un error).
+ * Devuelve false si se cancela. Si el trabajo o su matrícula no existen, sigue: crearPresupuesto_ da el error.
+ */
+function pedirClienteSiFalta_(trabajo) {
+  const ft = leerTabla_(HOJA.TRAB).filas.find(f => mismoTrabajo_(f.v['Nº trabajo'], trabajo));
+  const matricula = ft ? normPlate(ft.v['Matrícula']) : '';
+  if (!matricula) return true;
+  const coches = leerTabla_(HOJA.COCHES), coche = coches.filas.find(f => normPlate(f.v['Matrícula']) === matricula);
+  if (coche && String(coche.v['Cliente'] || '').trim()) return true;
+  const nombre = preguntar_('Cliente', `El coche ${matricula} no tiene cliente en la pestaña Coches. ¿De quién es? (nombre del cliente):`);
+  if (!nombre) return false;
+  conBloqueo_(20, () => {
+    if (coche) actualizarFila_(coches, coche.fila, { 'Cliente': nombre });
+    else agregarFilas_(coches, [{ 'Matrícula': matricula, 'Cliente': nombre }]);
+  });
+  log_('INFO', 'nuevoPresupuesto', HOJA.COCHES, `Cliente de ${matricula}: ${nombre}`);
+  return true;
+}
+
 /** Como conBloqueo_, pero antes pone la hoja al día con el código (migraciones): estas acciones leen sus columnas por nombre. */
 function conHojaAlDia_(seg, fn) { return conBloqueo_(seg, () => { actualizarHoja_(false); return fn(); }); }
 
@@ -123,14 +144,17 @@ function datosCliente_(nombre) {
 
 // ---------------------------------------------------------------- Crear presupuesto
 
-/** Devuelve el nº del presupuesto. */
-/** Líneas que le tocan hoy a un trabajo (sus piezas no devueltas, albaranes sin piezas y mano de obra). */
+/**
+ * Líneas que le tocan hoy a un trabajo (sus piezas no devueltas, albaranes sin piezas y mano de obra). Antes pone ID a
+ * las piezas que no lo tienen (escritas a mano hace un momento): sin ID no se podría saber si ya están en el presupuesto.
+ */
 function lineasDeTrabajo_(trabajo) {
-  const piezas = [], sinPiezas = [], tabP = leerTabla_(HOJA.PIEZAS);
-  leerTabla_(HOJA.ALB).filas.filter(f => mismoTrabajo_(f.v['Nº trabajo'], trabajo)).forEach(a => {
+  const piezas = [], sinPiezas = [], tabAlb = leerTabla_(HOJA.ALB), tabP = leerTabla_(HOJA.PIEZAS);
+  asegurarIdsPiezas_(tabP);
+  tabAlb.filas.filter(f => mismoTrabajo_(f.v['Nº trabajo'], trabajo)).forEach(a => {
     const num = normAlbaran(a.v['Nº albarán']), ps = num ? piezasDeAlbaran_(tabP, num) : [];
     if (ps.length) ps.forEach(p => piezas.push({ id: p.v['ID'], albaran: num, descripcion: p.v['Descripción'], cantidad: p.v['Cantidad'], precioBase: p.v['Precio base'],
-      descuento: p.v['Dto'], costeSinIva: p.v['Precio descontado sin IVA'], reembolso: p.v['Reembolso'] === true }));
+      descuento: p.v['Dto'], costeSinIva: p.v['Precio sin IVA'], reembolso: p.v['Reembolso'] === true }));
     else sinPiezas.push({ albaran: num, proveedor: a.v['Proveedor'], precioConIva: a.v['Precio con IVA'] });
   });
   return lineasPresupuesto({ piezas, albaranesSinPiezas: sinPiezas, precioHora: cfg_('PRECIO_HORA'), iva: cfgNum_('IVA') });
@@ -152,7 +176,7 @@ function crearPresupuesto_(trabajo) {
   const num = siguienteNumeroDoc(cfg_('SERIE_PRESUPUESTOS') || 'P', hoy.slice(0, 4), docs.filas.map(f => f.v['Nº']));
   const fila = docs.libre;
   agregarFilas_(docs, [Object.assign({ 'Nº': num, 'Fecha': aFecha_(hoy), 'Cliente': cliente, 'Matrícula': matricula,
-    'Nº trabajo': trabajo, 'Estado': 'Borrador' }, formulasTotales_(fila))]);
+    'Nº trabajo': trabajo, 'Estado': 'Borrador', 'IDs incluidos': textoDeIds(lineas.map(l => l.id)) }, formulasTotales_(fila))]);
   escribirLineas_(num, lineas);
   log_('INFO', 'crearPresupuesto', num, `Presupuesto de ${cliente} (${matricula}, trabajo ${trabajo}) con ${lineas.length} líneas`);
   return num;
@@ -170,25 +194,28 @@ function formulasTotales_(r) {
 
 function escribirLineas_(num, lineas) {
   const tab = leerTabla_(HOJA.LDOC);
-  agregarFilas_(tab, lineas.map(l => ({ 'Nº documento': num, 'Concepto': l.concepto, 'Cantidad': l.cantidad, 'Precio original': l.precioOriginal,
+  agregarFilas_(tab, lineas.map(l => ({ 'Nº documento': num, 'Concepto': l.concepto, 'Cantidad': l.cantidad,
     'Mi precio': l.miPrecio == null ? '' : l.miPrecio, 'Precio cliente unitario': l.precioCliente, 'ID pieza': l.id || '' })));
 }
 
 /**
- * Pone las líneas de un presupuesto (no facturado) al día con su trabajo: añade las de albaranes o piezas que han
- * llegado después y quita las de piezas que ya no están (devueltas o borradas). Las demás no se tocan (ni sus precios).
+ * Pone las líneas de un presupuesto (no facturado) al día con su trabajo: añade las piezas o albaranes que nunca se han
+ * puesto en él (ver lineasPorSincronizar) y quita las de piezas que ya no están (devueltas o borradas). Las demás no se
+ * tocan (ni sus precios). Lo puesto se apunta en «IDs incluidos» del presupuesto.
  */
 function sincronizarPresupuesto_(num) {
-  const pres = leerTabla_(HOJA.PRES).filas.find(f => String(f.v['Nº']).trim() === num);
-  if (!pres || pres.v['Estado'] === 'Facturado' || !String(pres.v['Nº trabajo']).trim()) return;
-  const guardadas = leerDocumento_(num).lineas;
-  const { nuevas, sobran } = lineasPorSincronizar(guardadas, lineasDeTrabajo_(String(pres.v['Nº trabajo']).trim()));
+  const d = leerDocumento_(num), trabajo = String(d.v['Nº trabajo'] || '').trim();
+  if (d.esFact || d.v['Estado'] === 'Facturado' || !trabajo) return;
+  const actuales = lineasDeTrabajo_(trabajo), antes = idsDeTexto(d.v['IDs incluidos']);
+  const { nuevas, sobran } = lineasPorSincronizar(d.lineas, actuales, antes);
+  const ids = textoDeIds(antes.concat(d.lineas.map(l => l.id), actuales.map(l => l.id)));
+  if (ids !== textoDeIds(antes)) actualizarFila_(d.docs, d.fila, { 'IDs incluidos': ids });
   if (!nuevas.length && !sobran.length) return;
-  const sh = hoja_(HOJA.LDOC);
+  const sh = d.tabL.sh;
   sobran.map(l => l.fila).sort((a, b) => b - a).forEach(f => { sinFiltro_(sh); sh.deleteRow(f); });
   escribirLineas_(num, nuevas);
   const que = [nuevas.length && `${nuevas.length} línea(s) nueva(s): ${nuevas.map(l => l.concepto).join(', ')}`, sobran.length && `${sobran.length} quitada(s): ${sobran.map(l => l.concepto).join(', ')}`];
-  log_('INFO', 'verLineasDocumento', num, `Líneas al día con el trabajo ${pres.v['Nº trabajo']}: ${que.filter(Boolean).join('; ')}`);
+  log_('INFO', 'verLineasDocumento', num, `Líneas al día con el trabajo ${trabajo}: ${que.filter(Boolean).join('; ')}`);
   toast_(que.filter(Boolean).join('. '), `🔄 ${num}`, 8);
 }
 
@@ -202,7 +229,7 @@ function leerDocumento_(num) {
   if (!f) throw new Error(`No existe el documento ${num} en «${HOJA.PRES}» ni en «${HOJA.FACTS}».`);
   const tabL = leerTabla_(HOJA.LDOC);
   const lineas = tabL.filas.filter(x => String(x.v['Nº documento']).trim() === clave).map(x => ({ fila: x.fila,
-    concepto: x.v['Concepto'], cantidad: x.v['Cantidad'], precioOriginal: x.v['Precio original'], miPrecio: x.v['Mi precio'], precioCliente: x.v['Precio cliente unitario'],
+    concepto: x.v['Concepto'], cantidad: x.v['Cantidad'], miPrecio: x.v['Mi precio'], precioCliente: x.v['Precio cliente unitario'],
     id: x.v['ID pieza'] }));
   return { docs, fila: f.fila, v: f.v, esFact: docs.nombre === HOJA.FACTS, tabL, lineas };
 }
@@ -375,7 +402,7 @@ function mostrarLineas_(num) {
   const f = sh.getFilter();
   if (f) f.remove();
   PropertiesService.getScriptProperties().setProperty(PROP_DOC_LINEAS_, num);
-  sh.getRange(2, 4).setValue(num);
+  sh.getRange(PANEL_DOC_).setValue(num);
   if (_filtros && _filtros[HOJA.LDOC]) _filtros[HOJA.LDOC].documento = num;
   else ocultarLineasDeOtros_(sh, num);
   const primera = tab.filas.find(x => String(x.v['Nº documento']).trim() === num);
@@ -414,22 +441,14 @@ function documentoAbierto_() { return PropertiesService.getScriptProperties().ge
 
 /**
  * Línea escrita a mano en «Líneas documento»: si le falta el Nº documento y hay un presupuesto abierto, se le pone el de
- * ese presupuesto (si no, quedaría suelta). Si tiene precio original y no precio
- * cliente, éste se rellena con el original + IVA. Después, sus fórmulas.
+ * ese presupuesto (si no, quedaría suelta). Después, sus fórmulas.
  */
 function editarLineasDocumento_(r0, n, c0, nc) {
   const tab = leerTabla_(HOJA.LDOC), num = documentoAbierto_();
-  const editadas = tab.filas.filter(f => f.fila >= r0 && f.fila < r0 + n);
-  const sueltas = editadas.filter(f => !String(f.v['Nº documento']).trim());
+  const sueltas = tab.filas.filter(f => f.fila >= r0 && f.fila < r0 + n && !String(f.v['Nº documento']).trim());
   if (num && sueltas.length && leerTabla_(HOJA.PRES).filas.some(f => String(f.v['Nº']).trim() === num)) {
-    sueltas.forEach(f => { sinFiltroSiOculta_(tab.sh, f.fila); tab.sh.getRange(f.fila, tab.map['Nº documento']).setValue(num); f.v['Nº documento'] = num; });
+    sueltas.forEach(f => { sinFiltroSiOculta_(tab.sh, f.fila); tab.sh.getRange(f.fila, tab.map['Nº documento']).setValue(num); });
   }
-  editadas.forEach(f => {
-    const original = parseNumber(f.v['Precio original']);
-    if (f.v['Precio cliente unitario'] !== '' || !Number.isFinite(original)) return;
-    sinFiltroSiOculta_(tab.sh, f.fila);
-    tab.sh.getRange(f.fila, tab.map['Precio cliente unitario']).setValue(round2(original));
-  });
   editarConFormulas_(HOJA.LDOC, r0, n, c0, nc);
 }
 

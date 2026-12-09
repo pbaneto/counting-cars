@@ -240,13 +240,13 @@ function editarPiezas_(r0, n, c0, nc) {
     Object.keys(tab.map).forEach(h => { v[h] = g(h); });
     const precios = preciosPieza(v, Object.keys(tab.map).filter(h => tocada_(tab, h, c0, nc)), cfgNum_('IVA'));
     if (precios) {
-      if (precios.sin !== parseNumber(g('Precio descontado sin IVA'))) set('Precio descontado sin IVA', precios.sin);
+      if (precios.sin !== parseNumber(g('Precio sin IVA'))) set('Precio sin IVA', precios.sin);
       if (precios.base !== undefined && precios.base !== parseNumber(g('Precio base'))) set('Precio base', precios.base);
     }
     let num = normAlbaran(g('Nº albarán'));
     if (matEscrita && !num) { num = siguienteAlbaranManual_(); set('Nº albarán', num); }
     if (String(g('Nº albarán')) !== num) { tab.sh.getRange(r, tab.map['Nº albarán']).setNumberFormat('@'); set('Nº albarán', num); }
-    if (!g('Origen') && (num || g('Descripción') || g('Precio descontado sin IVA') !== '')) set('Origen', 'Manual');
+    if (!g('Origen') && (num || g('Descripción') || g('Precio sin IVA') !== '')) set('Origen', 'Manual');
     // Pieza escrita a mano sin albarán todavía: «Otros» por defecto (se puede cambiar a RM).
     if (g('Origen') === 'Manual' && !g('Proveedor') && !alb[num]) set('Proveedor', 'Otros');
     // El proveedor es del albarán: cambiarlo en una pieza lo cambia en su albarán (y en sus otras piezas).

@@ -11,7 +11,7 @@ const FORMULAS = {
     'Quincena': r => { const a = letras_(HOJA.ALB); return `=IF(${a['Fecha albarán']}${r}="","",IF(DAY(${a['Fecha albarán']}${r})<=15,1,2))`; },
     'Precio - abonos': r => {
       const a = letras_(HOJA.ALB), p = letras_(HOJA.PIEZAS);
-      const suma = `SUMIFS(Piezas!$${p['Precio descontado con IVA']}:$${p['Precio descontado con IVA']},Piezas!$${p['Nº albarán']}:$${p['Nº albarán']},${a['Nº albarán']}${r},Piezas!$${p['Reembolso']}:$${p['Reembolso']},TRUE)`;
+      const suma = `SUMIFS(Piezas!$${p['Precio con IVA']}:$${p['Precio con IVA']},Piezas!$${p['Nº albarán']}:$${p['Nº albarán']},${a['Nº albarán']}${r},Piezas!$${p['Reembolso']}:$${p['Reembolso']},TRUE)`;
       return `=IF(${a['Precio con IVA']}${r}="","",${a['Precio con IVA']}${r}-IF(${a['Nº albarán']}${r}="",0,${suma}))`;
     },
     'Coche': r => {
@@ -74,7 +74,7 @@ const FORMULAS = {
   'Piezas': {
     'Avisos': r => {
       const p = letras_(HOJA.PIEZAS), a = letras_(HOJA.ALB);
-      const A = `${p['Reembolso']}${r}`, C = `${p['Nº albarán']}${r}`, J = `${p['Precio descontado sin IVA']}${r}`;
+      const A = `${p['Reembolso']}${r}`, C = `${p['Nº albarán']}${r}`, J = `${p['Precio sin IVA']}${r}`;
       return `=IF(AND(${A}<>TRUE,${C}=""),"",` +
         `IF(${C}="","⚠ Falta el nº de albarán (obligatorio para el reembolso)",` +
         `IF(COUNTIF(Albaranes!$${a['Nº albarán']}:$${a['Nº albarán']},${C})=0,"⚠ El albarán "&${C}&" no está en Albaranes",` +
@@ -87,7 +87,6 @@ const FORMULAS = {
   },
 
   'Líneas documento': {
-    'Precio original + IVA': r => { const P = `${letras_(HOJA.LDOC)['Precio original']}${r}`; return `=IF(${P}="","",ROUND(${P}*(1+IVA),2))`; },
     'Mi precio + IVA': r => { const M = `${letras_(HOJA.LDOC)['Mi precio']}${r}`; return `=IF(${M}="","",ROUND(${M}*(1+IVA),2))`; },
     // Igual que baseLinea y totalLinea. IFERROR: con texto en la cantidad o el precio queda vacía (SUMIFS no la cuenta).
     'Precio cliente': r => {

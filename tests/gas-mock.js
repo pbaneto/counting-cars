@@ -131,7 +131,7 @@ class Filtro {
 
 class Hoja {
   constructor(ss, name, id) {
-    this.ss = ss; this.name = name; this.id = id; this.grid = new Map(); this.maxRows = 1000; this.validacionesLimpiadas = []; this.validaciones = new Map(); this.combinadas = []; this.reglas = []; this.autoajustes = []; this.filasOcultas = new Set(); this.anchos = {};
+    this.ss = ss; this.name = name; this.id = id; this.grid = new Map(); this.maxRows = 1000; this.validacionesLimpiadas = []; this.validaciones = new Map(); this.combinadas = []; this.reglas = []; this.autoajustes = []; this.filasOcultas = new Set(); this.anchos = {}; this.ocultas = [];
     this.filtro = null;
     return new Proxy(this, { get: (t, k, rcv) => (k in t || typeof k === 'symbol' ? Reflect.get(t, k, t) : chain()) });
   }
@@ -237,6 +237,7 @@ class Hoja {
   autoResizeColumns(c, n) { this.autoajustes.push([c, n]); for (let x = c; x < c + n; x++) this.anchos[x] = 60; return this; }
   getColumnWidth(c) { return this.anchos[c] || 100; }
   setColumnWidth(c, w) { this.anchos[c] = w; return this; }
+  showColumns(c, n) { this.ocultas = (this.ocultas || []).filter(x => x < c || x >= c + (n || 1)); }
   hideColumns(c, n) { this.ocultas = this.ocultas || []; for (let x = c; x < c + (n || 1); x++) if (!this.ocultas.includes(x)) this.ocultas.push(x); }
   /** Borra la columna c y mueve a la izquierda todo lo que está a su derecha, como Sheets. */
   deleteColumn(c) {

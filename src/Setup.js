@@ -287,9 +287,13 @@ function reordenarColumnas_(nombre) {
   ocultarColumnas_(sh);
 }
 
+/** Oculta las columnas detrás de las `visibles` primeras y las de `ocultas`; enseña las demás (por si cambian de sitio). */
 function ocultarColumnas_(sh) {
   const esq = ESQUEMA[sh.getName()];
+  if (!esq.visibles && !esq.ocultas) return;
+  sh.showColumns(1, esq.cabeceras.length);
   if (esq.visibles) sh.hideColumns(esq.visibles + 1, esq.cabeceras.length - esq.visibles);
+  (esq.ocultas || []).forEach(h => sh.hideColumns(esq.cabeceras.indexOf(h) + 1, 1));
 }
 
 /**
@@ -428,17 +432,18 @@ function formatoPiezas_() {
   colFmt_(sh, 'Descripción', n, { ancho: 300 });
   colFmt_(sh, 'Marca', n, { ancho: 100 });
   colFmt_(sh, 'Cantidad', n, { ancho: 75 });
-  colFmt_(sh, 'Precio base', n, { fmt: FMT.euro, ancho: 100 });
-  colFmt_(sh, 'Dto', n, { fmt: FMT.pct, ancho: 100 });
-  colFmt_(sh, 'Precio descontado sin IVA', n, { fmt: FMT.euro, ancho: 130 });
-  colFmt_(sh, 'Precio descontado con IVA', n, { fmt: FMT.euro, blanco: true, ancho: 130 });
   colFmt_(sh, 'Precio unitario con IVA', n, { fmt: FMT.euro, blanco: true, ancho: 130 });
-  colFmt_(sh, 'Fecha reembolso', n, { fmt: FMT.fecha, ancho: 110 });
+  colFmt_(sh, 'Precio sin IVA', n, { fmt: FMT.euro, blanco: true, ancho: 110 });
+  colFmt_(sh, 'Precio con IVA', n, { fmt: FMT.euro, blanco: true, ancho: 110 });
   colFmt_(sh, 'Abonada a mano', n, { fmt: FMT.fecha, validacion: fechaValidacion_(), ancho: 110 });
   colFmt_(sh, 'Proveedor', n, { blanco: true, validacion: listaValidacion_(['RM', 'Otros']), ancho: 85 });
   colFmt_(sh, 'Origen', n, { ancho: 80 });
   colFmt_(sh, 'Avisos', n, { gris: true, ancho: 340 });
+  colFmt_(sh, 'Precio base', n, { fmt: FMT.euro, ancho: 100 });
+  colFmt_(sh, 'Dto', n, { fmt: FMT.pct, ancho: 100 });
+  colFmt_(sh, 'Fecha reembolso', n, { fmt: FMT.fecha, ancho: 110 });
   colFmt_(sh, 'ID', n, { gris: true, ancho: 60 });
+  ocultarColumnas_(sh);
   const ult = colLetra_(ESQUEMA['Piezas'].cabeceras.length);
   ponerReglas_(sh, [
     regla_(sh, `A2:${ult}${n + 1}`, `=$${l['Reembolso']}2=TRUE`, COLORES.resaltado),
@@ -520,13 +525,11 @@ function formatoLineasDoc_() {
   cf('Nº documento', { fmt: FMT.texto, blanco: true });
   cf('Concepto', { blanco: true });
   cf('Cantidad', { blanco: true });
-  cf('Precio original', { fmt: FMT.euro, gris: true });
-  cf('Precio original + IVA', { fmt: FMT.euro, gris: true });
-  cf('Mi precio', { fmt: FMT.euro, gris: true });
-  cf('Mi precio + IVA', { fmt: FMT.euro, gris: true });
   cf('Precio cliente unitario', { fmt: FMT.euro, blanco: true });
   cf('Precio cliente', { fmt: FMT.euro, gris: true });
   cf('Precio cliente + IVA', { fmt: FMT.euro, gris: true });
+  cf('Mi precio', { fmt: FMT.euro, gris: true });
+  cf('Mi precio + IVA', { fmt: FMT.euro, gris: true });
   cf('ID pieza', { fmt: FMT.texto, gris: true });
   ocultarColumnas_(sh);
   panelTotalesDocumento_(sh, letras_(HOJA.LDOC), fc);
@@ -538,29 +541,31 @@ function formatoLineasDoc_() {
  * documento). Con el ajuste de texto puesto, el autoajuste parte los títulos en dos líneas en vez de ensanchar la columna.
  */
 function ajustarAnchosLineas_(sh) {
-  const n = ESQUEMA['Líneas documento'].visibles;
+  const esq = ESQUEMA['Líneas documento'], n = esq.visibles;
   sh.getRange(filaCab_(HOJA.LDOC), 1, 1, n).setWrap(false);
-  sh.autoResizeColumns(1, n);
+  // Nº documento (columna A) está oculta: el autoajuste se queda en las que se ven.
+  sh.autoResizeColumns(2, n - 1);
   // El autoajuste a veces deja el título (en negrita) cortado: nunca más estrecha que su título.
-  ESQUEMA['Líneas documento'].cabeceras.slice(0, n).forEach((h, i) => {
+  esq.cabeceras.slice(1, n).forEach((h, i) => {
     const minimo = Math.ceil(h.length * 8 + 24);
-    if (sh.getColumnWidth(i + 1) < minimo) sh.setColumnWidth(i + 1, minimo);
+    if (sh.getColumnWidth(i + 2) < minimo) sh.setColumnWidth(i + 2, minimo);
   });
 }
 
 /**
- * Encima de la cabecera de «Líneas documento»: los totales del documento abierto, cuyo Nº está en D2 (lo escribe
- * mostrarLineas_). Misma cuenta que los totales de Presupuestos y que totalesDocumento.
+ * Encima de la cabecera de «Líneas documento» (desde la columna B: la A está oculta): los totales del documento abierto,
+ * cuyo Nº está en PANEL_DOC_ (lo escribe mostrarLineas_). Misma cuenta que los totales de Presupuestos y que totalesDocumento.
  */
+const PANEL_DOC_ = 'E2';
 function panelTotalesDocumento_(sh, l, fc) {
-  const suma = h => `=${sumaLineas_(l, fc + 1, '', '$D$2', h)}`;
-  const cols = [['Total sin IVA', suma('Precio cliente')], ['IVA', '=C2-A2'], ['Total con IVA', suma('Precio cliente + IVA')], ['Documento', documentoAbierto_()]];
+  const suma = h => `=${sumaLineas_(l, fc + 1, '', '$E$2', h)}`;
+  const cols = [['Total sin IVA', suma('Precio cliente')], ['IVA', '=D2-B2'], ['Total con IVA', suma('Precio cliente + IVA')], ['Documento', documentoAbierto_()]];
   sh.getRange(1, 1, fc - 1, sh.getMaxColumns()).breakApart().clearContent().clearFormat().clearDataValidations();
-  sh.getRange(1, 1, 1, cols.length).setValues([cols.map(c => c[0])])
+  sh.getRange(1, 2, 1, cols.length).setValues([cols.map(c => c[0])])
     .setBackground(colorCab_(sh.getName())).setFontColor('#ffffff').setFontWeight('bold').setHorizontalAlignment('center');
-  sh.getRange(2, 4).setNumberFormat(FMT.texto);
-  sh.getRange(2, 1, 1, cols.length).setValues([cols.map(c => loc_(c[1]))]).setHorizontalAlignment('center').setFontWeight('bold').setFontSize(11);
-  sh.getRange(2, 1, 1, 3).setNumberFormat(FMT.euro);
+  sh.getRange(PANEL_DOC_).setNumberFormat(FMT.texto);
+  sh.getRange(2, 2, 1, cols.length).setValues([cols.map(c => loc_(c[1]))]).setHorizontalAlignment('center').setFontWeight('bold').setFontSize(11);
+  sh.getRange(2, 2, 1, 3).setNumberFormat(FMT.euro);
 }
 
 /** Suma de la columna h (Precio cliente o Precio cliente + IVA) de las líneas del documento doc. hoja: '' o "'Líneas documento'!". */
@@ -754,9 +759,13 @@ function montarCuadre_() {
   ponerReglas_(sh, [regla_(sh, `${colLetra_(pc)}5:${colLetra_(pv)}5`, `=${colLetra_(pv)}5>0`, COLORES.aviso)]);
 }
 
+/** Sólo si falta alguno o hay repetidos: crearlos cuesta segundos en cada actualización de la hoja. */
 function instalarTriggers_() {
-  const ss = ss_();
-  ScriptApp.getProjectTriggers().forEach(t => { if (['alEditar', 'alAbrir', 'alCambiar'].indexOf(t.getHandlerFunction()) >= 0) ScriptApp.deleteTrigger(t); });
+  const ss = ss_(), nombres = ['alEditar', 'alAbrir', 'alCambiar'];
+  const actuales = ScriptApp.getProjectTriggers().filter(t => nombres.indexOf(t.getHandlerFunction()) >= 0);
+  const de = n => actuales.filter(t => t.getHandlerFunction() === n && t.getTriggerSourceId() === ss.getId()).length;
+  if (actuales.length === nombres.length && nombres.every(n => de(n) === 1)) return;
+  actuales.forEach(t => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('alEditar').forSpreadsheet(ss).onEdit().create();
   ScriptApp.newTrigger('alCambiar').forSpreadsheet(ss).onChange().create();  // filas insertadas o borradas (no disparan onEdit)
   ScriptApp.newTrigger('alAbrir').forSpreadsheet(ss).onOpen().create();

@@ -208,7 +208,7 @@ function completarConSegundaHoja_(ctx, archivo, doc, existente, lineasPiezas) {
 function actualizarConVersionMayor_(ctx, archivo, doc, existente, lineasPiezas, avisos) {
   const num = doc.numero_albaran, antes = existente.v['Precio con IVA'], hoy = ctx.hoy;
   const piezasAlb = piezasDeAlbaran_(ctx.piezas, num);
-  const nuevas = lineasNuevas(piezasAlb.map(p => ({ ref: p.v['Referencia pieza'], desc: p.v['Descripción'], importe: p.v['Precio descontado sin IVA'] })), lineasPiezas);
+  const nuevas = lineasNuevas(piezasAlb.map(p => ({ ref: p.v['Referencia pieza'], desc: p.v['Descripción'], importe: p.v['Precio sin IVA'] })), lineasPiezas);
   const resumen = `Actualizado ${hoy.slice(8)}/${hoy.slice(5, 7)}: ${antes} € → ${doc.total} €`;
   const previa = quitarAvisoSinTotal(existente.v['Nota escaneo']);
   const nota = [doc.totalCalculado ? AVISO_SIN_TOTAL : '', previa, resumen].filter(Boolean).join(' | ');
@@ -240,7 +240,7 @@ function procesarSegundoEscaneo_(ctx, archivo, doc, existente, lineasPiezas) {
     return { estado: hayR ? 'reembolso' : 'duplicado' };
   }
   if (!hayR) { log_('AVISO', 'procesarAlbaranes', ref, `Albarán ${num} ya existe y no lleva R: escaneo duplicado, se ignora`); return { estado: 'duplicado' }; }
-  const plan = aplicarReembolsos(piezasAlb.map(p => ({ ref: p.v['Referencia pieza'], desc: p.v['Descripción'], importe: p.v['Precio descontado sin IVA'], reembolso: p.v['Reembolso'] === true })), doc.lineas);
+  const plan = aplicarReembolsos(piezasAlb.map(p => ({ ref: p.v['Referencia pieza'], desc: p.v['Descripción'], importe: p.v['Precio sin IVA'], reembolso: p.v['Reembolso'] === true })), doc.lineas);
   const duda = plan.dudosas.length ? `${ref}: albarán ${num}, R en ${plan.dudosas.map(l => l.referencia || l.descripcion).join(', ')}` : '';
   if (duda) log_('AVISO', 'procesarAlbaranes', ref, `Albarán ${num}: hay R en ${plan.dudosas.map(l => l.referencia || l.descripcion).join(', ')}, pero varias piezas tienen ese importe y referencias igual de parecidas. No se marca ninguna: márcala a mano en Piezas`);
   if (!plan.marcar.length && !plan.anadir.length) {
