@@ -13,7 +13,7 @@ const TZ = 'Europe/Madrid';
  *  - MENOR: sólo diseño (formato, colores, fórmulas, paneles): la hoja lo reaplica sola.
  *  - PARCHE: arreglo de código que no toca la hoja.
  */
-const VERSION = '21.0.1';
+const VERSION = '21.1.0';
 
 const HOJA = {
   ALB: 'Albaranes', TRAB: 'Trabajos', PIEZAS: 'Piezas', ABONOS: 'Abonos', CUADRE: 'Cuadre RM', COCHES: 'Coches', RESUMEN: 'Resumen',
@@ -84,8 +84,9 @@ const ESQUEMA = {
     // Precios por unidad. Lo que paga el cliente es «Precio cliente» (sin IVA) + IVA: se rellena con el precio original
     // y se cambia a mano. Precio original y mi precio son para ver el margen; no salen en el PDF. ID pieza (oculta):
     // de qué pieza es cada línea, para añadir al reabrir un presupuesto las de albaranes que llegan después.
+    // Base línea y Total línea (ocultas): cantidad × precio, lo que suman los totales con SUMIFS.
     cabeceras: ['Nº documento', 'Concepto', 'Cantidad', 'Precio original', 'Precio original + IVA', 'Mi precio', 'Mi precio + IVA',
-      'Precio cliente', 'Precio cliente + IVA', 'ID pieza'],
+      'Precio cliente', 'Precio cliente + IVA', 'ID pieza', 'Base línea', 'Total línea'],
     visibles: 9,
     entradas: ['Nº documento', 'Concepto', 'Cantidad', 'Precio original', 'Mi precio', 'Precio cliente', 'ID pieza'],
     filasFormato: 3000,

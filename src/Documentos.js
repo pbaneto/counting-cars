@@ -165,7 +165,7 @@ function crearPresupuesto_(trabajo) {
 function formulasTotales_(r) {
   const d = letras_(HOJA.PRES), l = letras_(HOJA.LDOC), fc = ESQUEMA['Líneas documento'].filaCabecera + 1;
   const suma = h => `=${sumaLineas_(l, fc, `'${HOJA.LDOC}'!`, `${d['Nº']}${r}`, h)}`;
-  return { 'Base imponible': loc_(suma('Precio cliente')), 'IVA': loc_(`=${d['Total']}${r}-${d['Base imponible']}${r}`), 'Total': loc_(suma('Precio cliente + IVA')) };
+  return { 'Base imponible': loc_(suma('Base línea')), 'IVA': loc_(`=${d['Total']}${r}-${d['Base imponible']}${r}`), 'Total': loc_(suma('Total línea')) };
 }
 
 function escribirLineas_(num, lineas) {

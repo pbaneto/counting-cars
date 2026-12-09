@@ -18,8 +18,13 @@ const PROP_DISENO_PENDIENTE_ = 'DISENO_PENDIENTE';
  * versión guardada en la hoja impide que vuelva a hacer falta.
  */
 const MIGRACIONES = {
-  // Totales de Presupuestos con SUMPRODUCT de rangos sueltos (sumaLineas_), que no da error con celdas vacías o de texto.
-  '21.0.1': () => {
+  // Líneas documento gana Base línea y Total línea (ocultas) tras ID pieza; los totales de Presupuestos pasan a SUMIFS.
+  '21.1.0': () => {
+    const sh = hoja_(HOJA.LDOC), fc = ESQUEMA['Líneas documento'].filaCabecera;
+    const cab = sh.getRange(fc, 1, 1, Math.max(sh.getLastColumn(), 1)).getValues()[0].map(x => String(x).trim());
+    const id = cab.indexOf('ID pieza');
+    if (id >= 0 && cab.indexOf('Base línea') < 0) sh.getRange(fc, id + 2, 1, 2).setValues([['Base línea', 'Total línea']]);
+    delete _letras[HOJA.LDOC];
     const pres = leerTabla_(HOJA.PRES);
     pres.filas.filter(x => String(x.v['Nº']).trim()).forEach(x => actualizarFila_(pres, x.fila, formulasTotales_(x.fila)));
   },

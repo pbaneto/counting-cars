@@ -100,6 +100,9 @@ const FORMULAS = {
     'Mi precio + IVA': r => { const M = `${letras_(HOJA.LDOC)['Mi precio']}${r}`; return `=IF(${M}="","",ROUND(${M}*(1+IVA),2))`; },
     // Igual que precioIvaLinea.
     'Precio cliente + IVA': r => { const P = `${letras_(HOJA.LDOC)['Precio cliente']}${r}`; return `=IF(${P}="","",ROUND(${P}*(1+IVA),2))`; },
+    // Igual que baseLinea y totalLinea. IFERROR: una celda vacía o con texto cuenta 0, nunca da error a los totales.
+    'Base línea': r => { const l = letras_(HOJA.LDOC); return `=IFERROR(ROUND(${l['Cantidad']}${r}*${l['Precio cliente']}${r},2),0)`; },
+    'Total línea': r => { const l = letras_(HOJA.LDOC); return `=IFERROR(ROUND(${l['Cantidad']}${r}*${l['Precio cliente + IVA']}${r},2),0)`; },
   },
 
   'Líneas RM': {
