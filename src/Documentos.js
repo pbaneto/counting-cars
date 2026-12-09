@@ -363,6 +363,7 @@ function mostrarLineas_(num) {
     f.setColumnFilterCriteria(col, criterio);
   }
   const primera = tab.filas.find(x => String(x.v['Nº documento']).trim() === num);
+  ajustarAnchosLineas_(sh);
   sh.showSheet();
   sh.activate();
   sh.getRange(primera ? primera.fila : tab.libre, tab.map[primera ? 'Precio cliente' : 'Nº documento']).activate();

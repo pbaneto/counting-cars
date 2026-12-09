@@ -131,7 +131,7 @@ class Filtro {
 
 class Hoja {
   constructor(ss, name, id) {
-    this.ss = ss; this.name = name; this.id = id; this.grid = new Map(); this.maxRows = 1000; this.validacionesLimpiadas = []; this.validaciones = new Map(); this.combinadas = []; this.reglas = [];
+    this.ss = ss; this.name = name; this.id = id; this.grid = new Map(); this.maxRows = 1000; this.validacionesLimpiadas = []; this.validaciones = new Map(); this.combinadas = []; this.reglas = []; this.autoajustes = [];
     this.filtro = null;
     return new Proxy(this, { get: (t, k, rcv) => (k in t || typeof k === 'symbol' ? Reflect.get(t, k, t) : chain()) });
   }
@@ -228,6 +228,7 @@ class Hoja {
     this.ocultas = (this.ocultas || []).map(x => nueva[x]);
     this.ss.io.escrito = true;
   }
+  autoResizeColumns(c, n) { this.autoajustes.push([c, n]); return this; }
   hideColumns(c, n) { this.ocultas = this.ocultas || []; for (let x = c; x < c + (n || 1); x++) if (!this.ocultas.includes(x)) this.ocultas.push(x); }
   /** Borra la columna c y mueve a la izquierda todo lo que está a su derecha, como Sheets. */
   deleteColumn(c) {

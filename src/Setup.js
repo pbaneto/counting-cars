@@ -512,19 +512,21 @@ function formatoFacturasTaller_() {
 function formatoLineasDoc_() {
   const sh = hoja_(HOJA.LDOC), n = ESQUEMA['Líneas documento'].filasFormato, fc = filaCab_(HOJA.LDOC);
   const cf = (h, o) => colFmt_(sh, h, n, o, fc);
-  cf('Nº documento', { fmt: FMT.texto, ancho: 110 });
-  cf('Concepto', { ancho: 320 });
-  cf('Cantidad', { ancho: 70 });
-  cf('Precio original', { fmt: FMT.euro, ancho: 100 });
-  cf('Precio original + IVA', { fmt: FMT.euro, gris: true, ancho: 140 });
-  cf('Mi descuento', { fmt: FMT.pct, ancho: 95 });
-  cf('Mi precio', { fmt: FMT.euro, gris: true, ancho: 90 });
-  cf('Mi precio + IVA', { fmt: FMT.euro, gris: true, ancho: 110 });
-  cf('Precio cliente', { fmt: FMT.euro, ancho: 105 });
-  cf('Importe', { fmt: FMT.euro, gris: true, ancho: 100 });
-  cf('IVA', { fmt: FMT.euro, gris: true, ancho: 90 });
+  cf('Nº documento', { fmt: FMT.texto });
+  cf('Precio original', { fmt: FMT.euro });
+  cf('Precio original + IVA', { fmt: FMT.euro, gris: true });
+  cf('Mi descuento', { fmt: FMT.pct });
+  cf('Mi precio', { fmt: FMT.euro, gris: true });
+  cf('Mi precio + IVA', { fmt: FMT.euro, gris: true });
+  cf('Precio cliente', { fmt: FMT.euro });
+  cf('Importe', { fmt: FMT.euro, gris: true });
+  cf('IVA', { fmt: FMT.euro, gris: true });
   panelTotalesDocumento_(sh, letras_(HOJA.LDOC), fc);
+  ajustarAnchosLineas_(sh);
 }
+
+/** Anchos de «Líneas documento» a la medida de lo que hay escrito (se rehacen cada vez que se abre un documento). */
+function ajustarAnchosLineas_(sh) { sh.autoResizeColumns(1, ESQUEMA['Líneas documento'].cabeceras.length); }
 
 /**
  * Encima de la cabecera de «Líneas documento»: base, IVA y total. SUBTOTAL suma sólo las filas visibles, y la pestaña

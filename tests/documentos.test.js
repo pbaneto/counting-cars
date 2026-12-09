@@ -179,6 +179,7 @@ test('Líneas documento: oculta, se abre desde Presupuestos filtrada por uno y n
   sh.getRange(1, 1, 3, 3).createFilter().setColumnFilterCriteria(2, { visibles: ['x'] });
   const p1 = porMenu('6DEF-1'), p2 = porMenu('0FGJ-1');  // el 2º se escribe con el filtro del 1º puesto
   assert.ok(!sh.isSheetHidden() && e.ss.getActiveSheet() === sh, 'al crear un presupuesto se abre con sus líneas');
+  assert.deepEqual(plano(sh.autoajustes.pop()), [1, 11], 'anchos a la medida de los datos al abrirla');
   assert.deepEqual(criterio()[1].formula, `=OR(TRIM($A4)="${p2}",$A4="")`);
   assert.deepEqual([sh.getFilter().r, sh.getFilter().nc], [3, 11]);
   assert.deepEqual(visibles(), [p2, p2, p2, p2]);
