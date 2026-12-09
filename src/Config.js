@@ -13,7 +13,7 @@ const TZ = 'Europe/Madrid';
  *  - MENOR: sólo diseño (formato, colores, fórmulas, paneles): la hoja lo reaplica sola.
  *  - PARCHE: arreglo de código que no toca la hoja.
  */
-const VERSION = '16.0.1';
+const VERSION = '17.0.0';
 
 const HOJA = {
   ALB: 'Albaranes', TRAB: 'Trabajos', PIEZAS: 'Piezas', ABONOS: 'Abonos', CUADRE: 'Cuadre RM', COCHES: 'Coches', RESUMEN: 'Resumen',
@@ -24,9 +24,9 @@ const HOJA = {
 const ESQUEMA = {
   'Albaranes': {
     cabeceras: ['Mes', 'Quincena', 'Proveedor', 'Coche', 'Cliente', 'Matrícula', 'Nº trabajo', 'Precio con IVA', 'Precio - abonos',
-      'Fecha escaneo', 'Fecha albarán', 'Nº albarán', 'Ver PDF', 'Avisos', 'Nota escaneo'],
+      'Fecha albarán', 'Nº albarán', 'Ver PDF', 'Avisos', 'Nota escaneo'],
     visibles: 9,  // las primeras n cabeceras; el resto se ocultan (ver ocultarColumnas_)
-    entradas: ['Fecha escaneo', 'Fecha albarán', 'Proveedor', 'Nº albarán', 'Nº trabajo', 'Matrícula', 'Precio con IVA', 'Ver PDF', 'Nota escaneo'],
+    entradas: ['Fecha albarán', 'Proveedor', 'Nº albarán', 'Nº trabajo', 'Matrícula', 'Precio con IVA', 'Ver PDF', 'Nota escaneo'],
     filasFormato: 1500,
   },
   'Trabajos': {

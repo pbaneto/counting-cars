@@ -50,6 +50,15 @@ const MIGRACIONES = {
     if (margen) cfg.sh.deleteRow(margen.fila);
     _cfg = null;
   },
+  // Albaranes pierde la columna Fecha escaneo. Borrar la columna entera mueve con ella las referencias de las fórmulas.
+  '17.0.0': () => {
+    const sh = hoja_(HOJA.ALB), fc = filaCab_(HOJA.ALB);
+    const c = sh.getRange(fc, 1, 1, Math.max(sh.getLastColumn(), 1)).getValues()[0].map(x => String(x).trim()).indexOf('Fecha escaneo');
+    if (c < 0) return;
+    sinFiltro_(sh);
+    sh.deleteColumn(c + 1);
+    delete _letras[HOJA.ALB];
+  },
 };
 
 /** Pone la hoja al día con el código. forzarDiseno: aplicar el diseño aunque la versión no haya cambiado (menú). */

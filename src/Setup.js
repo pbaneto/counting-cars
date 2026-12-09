@@ -328,7 +328,6 @@ function matriculaValidacion_() {
 
 function formatoAlbaranes_() {
   const sh = hoja_(HOJA.ALB), n = ESQUEMA['Albaranes'].filasFormato, l = letras_(HOJA.ALB);
-  colFmt_(sh, 'Fecha escaneo', n, { fmt: FMT.fecha, ancho: 105 });
   colFmt_(sh, 'Fecha albarán', n, { fmt: FMT.fecha, ancho: 105 });
   colFmt_(sh, 'Mes', n, { gris: true, ancho: 70 });
   colFmt_(sh, 'Quincena', n, { gris: true, ancho: 75 });

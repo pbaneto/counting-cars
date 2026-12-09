@@ -45,7 +45,7 @@ function cargarPiloto_() {
   });
   agregarFilas_(trab, trabajos);
   const filas = p.albaranes.map(a => ({
-    'Fecha escaneo': fecha, 'Fecha albarán': fecha, 'Proveedor': a.proveedor === 'Otros' ? 'Otros' : 'RM', 'Nº trabajo': jobDe[normPlate(a.matricula)],
+    'Fecha albarán': fecha, 'Proveedor': a.proveedor === 'Otros' ? 'Otros' : 'RM', 'Nº trabajo': jobDe[normPlate(a.matricula)],
     'Matrícula': normPlate(a.matricula), 'Precio con IVA': a.importe, 'Nota escaneo': 'Cargado del Excel antiguo (piloto 1ª quincena): sin nº de albarán ni PDF',
   }));
   agregarFilas_(alb, filas);

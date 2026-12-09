@@ -141,8 +141,7 @@ function editarAlbaranes_(r0, n, c0, nc) {
     if (!cambiaTrabajo && !(plate && precio > 0)) continue;
 
     if (plate) {
-      if (!g('Fecha escaneo')) set('Fecha escaneo', aFecha_(hoy));
-      if (!g('Fecha albarán')) set('Fecha albarán', g('Fecha escaneo') || aFecha_(hoy));
+      if (!g('Fecha albarán')) set('Fecha albarán', aFecha_(hoy));
       if (!g('Proveedor')) set('Proveedor', 'RM');
     }
 

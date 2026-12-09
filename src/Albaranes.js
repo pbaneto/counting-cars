@@ -160,13 +160,13 @@ function procesarDocAlbaran_(ctx, archivo, doc) {
   let filaAlb;
   if (manual) {
     filaAlb = manual.row;
-    actualizarFila_(ctx.alb, filaAlb, { 'Fecha escaneo': aFecha_(hoy), 'Nº albarán': num, 'Fecha albarán': aFecha_(fecha), 'Proveedor': doc.proveedor,
+    actualizarFila_(ctx.alb, filaAlb, { 'Nº albarán': num, 'Fecha albarán': aFecha_(fecha), 'Proveedor': doc.proveedor,
       'Ver PDF': enlacePdf_(archivo), 'Nota escaneo': ('Vinculado a la fila que ya estaba escrita a mano. ' + nota).trim() });
     log_('INFO', 'procesarAlbaranes', `${HOJA.ALB}!${filaAlb}`, `Albarán ${num} vinculado a la fila manual (misma matrícula e importe)`);
   } else {
     const trabajo = doc.matricula ? asignarTrabajo_(ctx.trab, doc.matricula, fecha) : { num: '' };
     anadirCoche_(ctx.coches, doc.matricula);
-    filaAlb = agregarFilas_(ctx.alb, [{ 'Fecha escaneo': aFecha_(hoy), 'Fecha albarán': aFecha_(fecha), 'Proveedor': doc.proveedor, 'Nº albarán': num,
+    filaAlb = agregarFilas_(ctx.alb, [{ 'Fecha albarán': aFecha_(fecha), 'Proveedor': doc.proveedor, 'Nº albarán': num,
       'Nº trabajo': trabajo.num, 'Matrícula': doc.matricula, 'Precio con IVA': doc.total, 'Ver PDF': enlacePdf_(archivo), 'Nota escaneo': nota }])[0];
     if (trabajo.num) ponerDesplegableTrabajo_(ctx.alb, filaAlb, ctx.trab, doc.matricula);
   }
@@ -257,20 +257,18 @@ function procesarSegundoEscaneo_(ctx, archivo, doc, existente, lineasPiezas) {
 }
 
 /**
- * Ordena Albaranes por Fecha albarán (a igual fecha, por Fecha escaneo; sin fecha, al final). Con el sort de Sheets cada
+ * Ordena Albaranes por Fecha albarán (sin fecha, al final). Con el sort de Sheets cada
  * fila se mueve entera: fórmulas, enlaces a los PDF y desplegables van con ella. Si ya está en orden no se toca.
  */
 function ordenarAlbaranes_() {
   const t = leerTabla_(HOJA.ALB);
   if (t.filas.length < 2) return false;
   const ini = t.fc + 1, fin = t.filas[t.filas.length - 1].fila;
-  const cFa = t.map['Fecha albarán'], cFe = t.map['Fecha escaneo'];
+  const cFa = t.map['Fecha albarán'];
   const clave = v => (v instanceof Date && !isNaN(v) ? v.getTime() : (v === '' || v == null ? Infinity : NaN));
-  const filas = t.valores.slice(ini - 1, fin).map(r => [clave(r[cFa - 1]), clave(r[cFe - 1])]);
-  const enOrden = filas.every((k, i) => !i || (!isNaN(k[0]) && !isNaN(k[1]) && !isNaN(filas[i - 1][0]) && !isNaN(filas[i - 1][1]) &&
-    (filas[i - 1][0] < k[0] || (filas[i - 1][0] === k[0] && filas[i - 1][1] <= k[1]))));
-  if (enOrden) return false;
+  const filas = t.valores.slice(ini - 1, fin).map(r => clave(r[cFa - 1]));
+  if (filas.every((k, i) => !i || (!isNaN(k) && !isNaN(filas[i - 1]) && filas[i - 1] <= k))) return false;
   sinFiltro_(t.sh);
-  t.sh.getRange(ini, 1, fin - ini + 1, t.sh.getLastColumn()).sort([{ column: cFa, ascending: true }, { column: cFe, ascending: true }]);
+  t.sh.getRange(ini, 1, fin - ini + 1, t.sh.getLastColumn()).sort([{ column: cFa, ascending: true }]);
   return true;
 }

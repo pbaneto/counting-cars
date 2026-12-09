@@ -215,7 +215,7 @@ test('procesarAlbaranes: nuevo, segundo escaneo con R, duplicado sin R y no-alba
   assert.equal(ab.cell(2, 4).f, '=ROUND($C2*(1+IVA),2)');  // Precio con IVA: fórmula con el IVA de Config
   assert.match(ab.cell(2, 12).f, /TODAY\(\)/);  // Días pendiente: fórmula viva, no un valor fijo
   // El nº de albarán de Abonos y de Piezas es un enlace a su PDF
-  const pdf = e.ss.getSheetByName('Albaranes').cell(2 + tabla(e, 'Albaranes').findIndex(x => x['Nº albarán'] === '462446'), 13).f.match(/"(https:[^"]+)"/)[1];
+  const pdf = e.ss.getSheetByName('Albaranes').cell(2 + tabla(e, 'Albaranes').findIndex(x => x['Nº albarán'] === '462446'), A('Ver PDF')).f.match(/"(https:[^"]+)"/)[1];
   assert.equal(ab.cell(2, 6).url, pdf);
   assert.ok([2, 3].every(r => e.ss.getSheetByName('Piezas').cell(r, 3).url === pdf));
   // Drive: 3 en Procesados, el no-albarán en Errores
@@ -333,7 +333,7 @@ test('procesarAlbaranes: mismo nº con total mayor = versión ampliada (actualiz
   assert.match(alb()[0]['Nota escaneo'], /Actualizado .*13\.79 € → 44\.54 €/);
   assert.equal(refs(), 'DAYCO6PK1090EE,KRAFF47054', 'sólo se añade la pieza nueva');
   const idV2 = e.carpetas.PROC.ficheros.find(f => f.nombre === 'v2.pdf').getId();
-  assert.ok(e.ss.getSheetByName('Albaranes').cell(2 + tabla(e, 'Albaranes').findIndex(a => a['Nº albarán'] === '462446'), 13).f.includes(idV2), '«Ver PDF» enlaza la versión nueva');
+  assert.ok(e.ss.getSheetByName('Albaranes').cell(2 + tabla(e, 'Albaranes').findIndex(a => a['Nº albarán'] === '462446'), A('Ver PDF')).f.includes(idV2), '«Ver PDF» enlaza la versión nueva');
   // La versión anterior o la misma otra vez: no cambia nada
   subir(e, ['v1-otra.pdf', 'v2-otra.pdf'], 'ENT');
   e.run('procesarAlbaranes()');
@@ -355,11 +355,11 @@ test('albarán de dos hojas: «Ver PDF» enlaza las dos, en el mismo lote o en o
 
   const id = n => e.carpetas.PROC.ficheros.find(f => f.nombre === n).getId(), url = n => `https://drive.google.com/file/d/${id(n)}/view`;
   const sh = e.ss.getSheetByName('Albaranes'), fila = 2 + tabla(e, 'Albaranes').findIndex(a => a['Nº albarán'] === '462446');
-  const celda = sh.cell(fila, 13);
+  const celda = sh.cell(fila, A('Ver PDF'));
   assert.equal(celda.v, 'Hoja 1 · Hoja 2');
   assert.equal(celda.f, '', 'la fórmula de la 1ª hoja desaparece');
   assert.deepEqual(plano(celda.enlaces), [{ texto: 'Hoja 1', url: url('h1.pdf') }, { texto: 'Hoja 2', url: url('h2.pdf') }]);
-  assert.match(sh.cell(2 + tabla(e, 'Albaranes').findIndex(a => a['Nº albarán'] === '777777'), 13).f, /HYPERLINK/, 'el de una hoja sigue igual');
+  assert.match(sh.cell(2 + tabla(e, 'Albaranes').findIndex(a => a['Nº albarán'] === '777777'), A('Ver PDF')).f, /HYPERLINK/, 'el de una hoja sigue igual');
   assert.ok(e.run('contextoAlbaranes_().idsPdf').has(id('h2.pdf')));
   assert.ok(e.run('contextoAlbaranes_().idsPdf').has(id('h1.pdf')));
 
@@ -433,7 +433,6 @@ test('procesarAlbaranes vincula una fila manual con el mismo importe y matrícul
   assert.equal(a['Precio con IVA'], 100);
   assert.match(a['Nota escaneo'], /Vinculado/);
   assert.equal(tabla(e, 'Piezas').filter(p => p['Nº albarán'] === '999111').length, 1);
-  assert.equal(e.run("aISO_(leerTabla_('Albaranes').filas.find(f => f.v['Nº albarán'] === '999111').v['Fecha escaneo'])"), e.run('hoyISO_()'), 'fecha de escaneo = hoy');
 });
 
 test('procesarAlbaranes: si los importes no cuadran se relee; si siguen sin cuadrar se queda en Entrada con un aviso', () => {
@@ -694,12 +693,23 @@ test('Albaranes: una fila en blanco encima de la cabecera se quita sola; con dat
   const alb = e.ss.getSheetByName('Albaranes');
   alb.insertRowsBefore(1, 1);
   e.run('repararFormulas()');
-  assert.equal(alb.valor(1, A('Fecha escaneo')), 'Fecha escaneo', 'la cabecera vuelve a la fila 1');
+  assert.equal(alb.valor(1, A('Fecha albarán')), 'Fecha albarán', 'la cabecera vuelve a la fila 1');
   assert.equal(tabla(e, 'Albaranes').length, 3);
   alb.insertRowsBefore(1, 1); alb.put(1, A('Mes'), 'nota');
   const celdas = alb.grid.size;
   assert.throws(() => e.run("leerTabla_('Albaranes')"), /filas con datos encima de la cabecera/);
   assert.equal(alb.grid.size, celdas, 'no escribe nada');
+});
+
+test('migración 17.0.0: Albaranes pierde Fecha escaneo sin descuadrar los datos', () => {
+  const e = entorno({});
+  const alb = e.ss.getSheetByName('Albaranes'), cFa = A('Fecha albarán');
+  alb.insertColumnBefore(cFa);
+  alb.put(1, cFa, 'Fecha escaneo');
+  const antes = plano(tabla(e, 'Albaranes').map(a => [a['Matrícula'], a['Precio con IVA']]));
+  e.run(`reiniciarCaches_(); MIGRACIONES['17.0.0'](); MIGRACIONES['17.0.0'](); reiniciarCaches_(); repararFormulas()`);
+  assert.deepEqual(plano(alb.getRange(1, 1, 1, ESQ['Albaranes'].cabeceras.length).getValues()[0]), plano(ESQ['Albaranes'].cabeceras));
+  assert.deepEqual(plano(tabla(e, 'Albaranes').map(a => [a['Matrícula'], a['Precio con IVA']])), antes);
 });
 
 test('edición manual en Albaranes: fecha, proveedor y trabajo automáticos; NUEVO abre otro trabajo', () => {
@@ -712,7 +722,6 @@ test('edición manual en Albaranes: fecha, proveedor y trabajo automáticos; NUE
   e.run('alEditar({ range: __rango })');
   const t = tabla(e, 'Albaranes').find(a => a['Matrícula'] === '1234ABC');
   assert.ok(t, 'fila procesada');
-  assert.ok(esFecha(t['Fecha escaneo']));
   assert.ok(esFecha(t['Fecha albarán']));
   assert.equal(t['Proveedor'], 'RM');
   assert.equal(t['Nº trabajo'], '4ABC-1');
