@@ -22,7 +22,7 @@ function fechaEs_(iso) { return iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${
 
 /**
  * d: {tipo, num, fecha (ISO), presupuesto (nº del presupuesto de origen, en facturas), taller:{nombre,nif,direccion,telefono,email,iban},
- *     cliente:{nombre,fiscal,nif,direccion,telefono,email}, matricula, coche, lineas:[{concepto, cantidad, precioCliente (por unidad, con IVA)}],
+ *     cliente:{nombre,fiscal,nif,direccion,telefono,email}, matricula, coche, lineas:[{concepto, cantidad, precioCliente (por unidad, con IVA)}]; en el PDF: precio sin IVA, IVA y total con IVA de cada línea,
  *     totales:{base,iva,total}, ivaPct}
  * Blanco y negro: cliente a la izquierda y taller a la derecha, las líneas con su IVA y, al pie, sólo dónde pagar.
  * El presupuesto no lleva título; la factura sí («FACTURA», encima de la raya), porque tiene que decirlo.
@@ -32,7 +32,7 @@ function htmlDocumento(d) {
   const filas = d.lineas.map(l => {
     return `<tr>
       <td>${escHtml_(l.concepto)}</td>
-      <td class="n">${numEs_(l.cantidad)}</td><td class="n">${euros_(l.precioCliente)}</td>
+      <td class="n">${numEs_(l.cantidad)}</td><td class="n">${euros_(precioSinIvaLinea(l, d.ivaPct))}</td>
       <td class="n">${euros_(ivaLinea(l, d.ivaPct))}</td><td class="n b">${euros_(totalLinea(l))}</td></tr>`;
   }).join('');
   const linea = xs => xs.filter(Boolean).map(escHtml_).join(' · ');

@@ -20,6 +20,7 @@ test('cálculos: numeración sin huecos, importes, líneas del presupuesto y pla
   // Importes; el IVA total es la suma del IVA de cada línea (cuadra con la columna IVA del PDF)
   // Importes: el precio cliente lleva IVA; importe = cantidad × precio cliente / (1 + IVA)
   assert.equal(L.totalLinea({ cantidad: '2,5', precioCliente: 54.4 }), 136);
+  assert.equal(L.precioSinIvaLinea({ cantidad: 2, precioCliente: 1493.75 }, 0.21), 1234.5);
   assert.equal(L.ivaLinea({ cantidad: 2.5, precioCliente: 54.4 }, 0.21), 23.6, 'el IVA que va dentro del total');
   assert.deepEqual(plano(L.totalesDocumento([{ cantidad: 1, precioCliente: 43.57 }, { cantidad: 2, precioCliente: 26.44 }, { cantidad: 2.5, precioCliente: 54.4 }], 0.21)),
     { base: 192.11, iva: 40.34, total: 232.45 });
@@ -37,7 +38,8 @@ test('cálculos: numeración sin huecos, importes, líneas del presupuesto y pla
   for (const re of [/Taller &lt;X&gt;/, /Ana &amp; Co/, /04\/11\/2026/, /1\.493,75 €/, />FACTURA</, /TOTAL A PAGAR/, /Nº factura: <b>F-2026-0001<\/b>/, /Nº presupuesto: <b>P-2026-0003<\/b>/, /<div class="titulo">FACTURA<\/div><div class="refs"/,
     /Pago por transferencia a <b class="iban">ES00<\/b>/, /<th class="n">IVA 21 %<\/th>/, /<td class="n">259,25 €<\/td><td class="n b">1\.493,75 €<\/td>/]) assert.match(html, re);
   assert.match(html, /<th>Concepto<\/th><th class="n">Cant\.<\/th><th class="n">Precio<\/th><th class="n">IVA 21 %<\/th><th class="n">Total<\/th><\/tr>/, 'sin Importe');
-  assert.match(html, /<td class="n">1<\/td><td class="n">1\.493,75 €<\/td>/, 'el precio es el precio cliente');
+  assert.match(html, /<td class="n">1<\/td><td class="n">1\.234,50 €<\/td>\s*<td class="n">259,25 €<\/td><td class="n b">1\.493,75 €<\/td>/,
+    'precio sin IVA, IVA y total con IVA');
   // Presupuesto: sin título ni validez; cliente a la izquierda y taller a la derecha; al pie sólo el pago
   const pres = L.htmlDocumento(Object.assign({ tipo: 'Presupuesto' }, datos, { num: 'P-2026-0003', presupuesto: '' }));
   assert.doesNotMatch(pres, /PRESUPUESTO|FACTURA|válido|disponibilidad/);
@@ -184,6 +186,8 @@ test('Líneas documento: oculta, sin filtro, enseña sólo las líneas del docum
   assert.equal(sh.getFilter(), null, 'sin botones de filtro');
   assert.ok(!sh.isSheetHidden() && e.ss.getActiveSheet() === sh, 'al crear un presupuesto se abre con sus líneas');
   assert.deepEqual(plano(sh.autoajustes.pop()), [1, 11], 'anchos a la medida de los datos al abrirla');
+  assert.deepEqual([4, 10, 5].map(c => sh.getColumnWidth(c)), [144, 136, 192], 'ningún título cortado');
+  assert.equal(sh.getColumnWidth(3), 88);
   assert.deepEqual(visibles(), [p2, p2, p2, p2]);
   assert.ok(!sh.oculta(filas(e, LD).length + 4), 'las filas vacías de debajo se ven');
   assert.equal(filas(e, LD)[sh.activa[0] - 4]['Nº documento'], p2, 'salta a su primera línea');

@@ -537,6 +537,11 @@ function ajustarAnchosLineas_(sh) {
   const n = ESQUEMA['Líneas documento'].cabeceras.length;
   sh.getRange(filaCab_(HOJA.LDOC), 1, 1, n).setWrap(false);
   sh.autoResizeColumns(1, n);
+  // El autoajuste a veces deja el título (en negrita) cortado: nunca más estrecha que su título.
+  ESQUEMA['Líneas documento'].cabeceras.forEach((h, i) => {
+    const minimo = Math.ceil(h.length * 8 + 24);
+    if (sh.getColumnWidth(i + 1) < minimo) sh.setColumnWidth(i + 1, minimo);
+  });
 }
 
 /**

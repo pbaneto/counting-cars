@@ -536,6 +536,10 @@ function totalLinea(l) {
 }
 
 /** IVA que va dentro del total de la línea, a 2 decimales (igual que la columna IVA de la hoja). */
+function precioSinIvaLinea(l, iva) {
+  const p = parseNumber(l.precioCliente);
+  return Number.isFinite(p) ? round2(p / (1 + iva)) : 0;
+}
 function ivaLinea(l, iva) { const t = totalLinea(l); return round2(t - t / (1 + iva)); }
 
 /** Totales de un documento: total = suma de los totales de las líneas; IVA = suma del de cada línea; base = la diferencia. */
@@ -596,5 +600,5 @@ if (typeof module !== 'undefined') {
   module.exports = { IVA_DEFECTO, MESES, round2, parseNumber, normPlate, normAlbaran, albaranOrigen, mapaMatriculas, refKey, jobPrefix, nextJobNumber,
     pickOpenJob, destinoTrabajoViejo, isoValid, daysBetween, quincenaDe, mesDe, MATRICULA_LARGO_MIN_COCHE, ultimoDiaMes, rangoQuincena, esResiduo, lineasParaPiezas, validarAlbaran, AVISO_SIN_TOTAL, completarTotal, hojaQueFalta, quitarAvisoSinTotal, lineasNuevas, cuadreAlbaran,
     validarFactura, periodoFactura, clavesAbonos, lineasOmitidasDeBloques, SIN_PIEZA, idPiezaDe, emparejarAbonos, informeAbonos, esMarcaReembolso, aplicarReembolsos, buscarFilaManual, buscarNumeroMalLeido, resolverMatricula, localizarFormula, usaPuntoYComa, compararVersiones, cambiaDiseno,
-    siguienteNumeroDoc, fraccionDto, totalLinea, ivaLinea, totalesDocumento, lineasPresupuesto, clientesNuevos, avisosDocumento };
+    siguienteNumeroDoc, fraccionDto, totalLinea, precioSinIvaLinea, ivaLinea, totalesDocumento, lineasPresupuesto, clientesNuevos, avisosDocumento };
 }

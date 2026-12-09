@@ -131,7 +131,7 @@ class Filtro {
 
 class Hoja {
   constructor(ss, name, id) {
-    this.ss = ss; this.name = name; this.id = id; this.grid = new Map(); this.maxRows = 1000; this.validacionesLimpiadas = []; this.validaciones = new Map(); this.combinadas = []; this.reglas = []; this.autoajustes = []; this.filasOcultas = new Set();
+    this.ss = ss; this.name = name; this.id = id; this.grid = new Map(); this.maxRows = 1000; this.validacionesLimpiadas = []; this.validaciones = new Map(); this.combinadas = []; this.reglas = []; this.autoajustes = []; this.filasOcultas = new Set(); this.anchos = {};
     this.filtro = null;
     return new Proxy(this, { get: (t, k, rcv) => (k in t || typeof k === 'symbol' ? Reflect.get(t, k, t) : chain()) });
   }
@@ -233,7 +233,10 @@ class Hoja {
     this.ocultas = (this.ocultas || []).map(x => nueva[x]);
     this.ss.io.escrito = true;
   }
-  autoResizeColumns(c, n) { this.autoajustes.push([c, n]); return this; }
+  // El autoajuste del simulador deja 60 px: como en Sheets, puede quedarse corto para un título largo.
+  autoResizeColumns(c, n) { this.autoajustes.push([c, n]); for (let x = c; x < c + n; x++) this.anchos[x] = 60; return this; }
+  getColumnWidth(c) { return this.anchos[c] || 100; }
+  setColumnWidth(c, w) { this.anchos[c] = w; return this; }
   hideColumns(c, n) { this.ocultas = this.ocultas || []; for (let x = c; x < c + (n || 1); x++) if (!this.ocultas.includes(x)) this.ocultas.push(x); }
   /** Borra la columna c y mueve a la izquierda todo lo que está a su derecha, como Sheets. */
   deleteColumn(c) {
