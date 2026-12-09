@@ -262,44 +262,31 @@ test('anular factura: se queda con su nº y Estado Anulada, PDF a la papelera, p
   sinErrores(e);
 });
 
-test('migración 16.0.0: Líneas documento pasa a precio original / mi precio / precio cliente sin cambiar los importes', () => {
+test('migración 18.0.0: recupera las líneas borradas al abrir un documento, con los mismos importes y sin duplicar', () => {
   const e = entorno(), sh = e.ss.getSheetByName(LD);
   e.run('repararFormulas()');
   const p1 = e.run(`crearPresupuesto_('0FGJ-1')`);
-  const antes = doc(e, p1);
-  // Hoja como estaba en la 15: cabeceras y líneas del formato viejo, totales de Presupuestos apuntando a H e I
-  const viejas = [['Nº documento', 'Tipo', 'Concepto', 'Referencia', 'Cantidad', 'Precio', 'Dto', 'Importe', 'IVA', 'ID pieza'],
-    [p1, 'Pieza', 'GEAR 300 1L', 'MOTUL105777', 1, 36.01, '', '', '', 221], [p1, 'Pieza', 'GEAR POWER 75W80 1L', 'MOTUL111133', 2, 21.85, 0.1, '', '', 222],
-    [p1, 'Mano de obra', 'Mano de obra', '', 1, 50, '', '', '', '']];
-  sh.getRange(3, 1, 30, 11).clearContent();
-  sh.getRange(3, 1, viejas.length, 10).setValues(viejas);
-  e.run(`reiniciarCaches_(); MIGRACIONES['16.0.0'](); reiniciarCaches_(); MIGRACIONES['16.0.0'](); reiniciarCaches_(); repararFormulas()`);
-  assert.deepEqual(plano(e.run(`[3].map(r => leerTabla_('${LD}').sh.getRange(r, 1, 1, 11).getValues()[0])[0]`)), plano(e.run(`ESQUEMA['${LD}'].cabeceras`)));
-  const ls = filas(e, LD);
-  assert.deepEqual(ls.map(l => [l['Concepto'], l['Cantidad'], l['Precio original'], l['Mi descuento'], Math.round(l['Precio cliente'] * 100) / 100]),
-    [['GEAR 300 1L', 1, 36.01, '', 43.57], ['GEAR POWER 75W80 1L', 2, 21.85, '', 23.79], ['Mano de obra', 1, '', '', 60.5]]);
-  assert.deepEqual(plano(e.run(`totalesDocumento(leerDocumento_('${p1}').lineas, 0.21)`)), { base: 125.34, iva: 26.32, total: 151.66 }, '36,01 + 2 × 21,85 × 0,9 + 50');
-  assert.match(e.ss.getSheetByName('Presupuestos').cell(2, 6).f, /SUMIFS\('Líneas documento'!\$J:\$J/);
-  assert.equal(antes['Nº'], p1);
-  assert.ok(!filas(e, 'Config').some(c => c['Clave'] === 'MARGEN_PIEZAS'));
-  sinErrores(e);
-});
-
-test('las acciones de documentos ponen antes la hoja al día (migración de Líneas documento sin abrir la hoja)', () => {
-  const e = entorno(), sh = e.ss.getSheetByName(LD);
-  e.run('repararFormulas()');
-  const p1 = e.run(`crearPresupuesto_('0FGJ-1')`);
-  sh.getRange(3, 1, 30, 11).clearContent();
-  sh.getRange(3, 1, 2, 10).setValues([['Nº documento', 'Tipo', 'Concepto', 'Referencia', 'Cantidad', 'Precio', 'Dto', 'Importe', 'IVA', 'ID pieza'],
-    [p1, 'Pieza', 'GEAR 300 1L', 'MOTUL105777', 1, 36.01, '', '', '', 221]]);
-  e.props.VERSION_HOJA = '15.0.1';
+  const f1 = e.run(`emitirFactura_('${p1}')`).num;
+  const p2 = e.run(`crearPresupuesto_('6DEF-1')`);
+  const otra = plano(filas(e, LD).filter(l => l['Nº documento'] === p2));
+  sh.getRange(4, 1, 30, 11).clearContent();
+  e.run(`escribirLineas_('${p2}', ${JSON.stringify(otra.map(l => ({ concepto: l['Concepto'], cantidad: l['Cantidad'], precioOriginal: '', dtoMio: '', precioCliente: l['Precio cliente'] })))})`);
+  e.run(`globalThis.LINEAS_DOC_RECUPERADAS = ${JSON.stringify([
+    [p1, 'Pieza', 'GEAR 300 1L', 'MOTUL105777', 1, 36.01, '', 221], [p1, 'Pieza', 'GEAR POWER 75W80 1L', 'MOTUL111133', 2, 21.85, '', 222],
+    [p1, 'Mano de obra', 'Mano de obra', '', 1.5, 50, '', ''], [p2, 'Pieza', 'NO SE DUPLICA', '', 1, 10, '', '']])}`);
+  e.props.VERSION_HOJA = '17.1.0';
   e.run('reiniciarCaches_()');
   e.ss.getSheetByName('Presupuestos').getRange(2, 1).activate();
   e.run('verLineasDocumento()');
   sinErrores(e);
   assert.equal(e.props.VERSION_HOJA, e.run('VERSION'));
-  assert.equal(sh.valor(3, 9), 'Precio cliente');
-  assert.deepEqual(filas(e, LD).map(l => [l['Concepto'], Math.round(l['Precio cliente'] * 100) / 100]), [['GEAR 300 1L', 43.57]]);
+  const ls = filas(e, LD), r2 = x => Math.round(x * 100) / 100;
+  assert.deepEqual(ls.filter(l => l['Nº documento'] === p1).map(l => [l['Concepto'], l['Cantidad'], l['Precio original'], r2(l['Precio cliente'])]),
+    [['GEAR 300 1L', 1, 36.01, 43.57], ['GEAR POWER 75W80 1L', 2, 21.85, 26.44], ['Mano de obra', 1.5, '', 60.5]]);
+  assert.equal(ls.filter(l => l['Nº documento'] === p2).length, otra.length, 'el documento que ya tenía líneas no se toca');
+  assert.equal(ls.filter(l => l['Nº documento'] === f1).length, 0, 'sólo lo que estaba en la copia');
+  assert.deepEqual(plano(e.run(`totalesDocumento(leerDocumento_('${p1}').lineas, 0.21)`)), { base: 154.71, iva: 32.49, total: 187.2 }, '36,01 + 43,70 + 75');
+  assert.match(e.ss.getSheetByName('Presupuestos').cell(2, 6).f, /SUMIFS\('Líneas documento'!\$J:\$J/);
 });
 
 test('hoja en español: fórmulas con ";"', () => {

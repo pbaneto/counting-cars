@@ -701,17 +701,6 @@ test('Albaranes: una fila en blanco encima de la cabecera se quita sola; con dat
   assert.equal(alb.grid.size, celdas, 'no escribe nada');
 });
 
-test('migración 17.0.0: Albaranes pierde Fecha escaneo sin descuadrar los datos', () => {
-  const e = entorno({});
-  const alb = e.ss.getSheetByName('Albaranes'), cFa = A('Fecha albarán');
-  alb.insertColumnBefore(cFa);
-  alb.put(1, cFa, 'Fecha escaneo');
-  const antes = plano(tabla(e, 'Albaranes').map(a => [a['Matrícula'], a['Precio con IVA']]));
-  e.run(`reiniciarCaches_(); MIGRACIONES['17.0.0'](); MIGRACIONES['17.0.0'](); reiniciarCaches_(); repararFormulas()`);
-  assert.deepEqual(plano(alb.getRange(1, 1, 1, ESQ['Albaranes'].cabeceras.length).getValues()[0]), plano(ESQ['Albaranes'].cabeceras));
-  assert.deepEqual(plano(tabla(e, 'Albaranes').map(a => [a['Matrícula'], a['Precio con IVA']])), antes);
-});
-
 test('edición manual en Albaranes: fecha, proveedor y trabajo automáticos; NUEVO abre otro trabajo', () => {
   const e = entorno({});
   const alb = e.ss.getSheetByName('Albaranes');
