@@ -38,7 +38,7 @@ function nuevoPresupuesto() {
       if (!r) return;
       trabajo = r.toUpperCase();
     }
-    const num = conBloqueo_(20, () => { const n = crearPresupuesto_(trabajo); mostrarLineas_(n); return n; });
+    const num = conHojaAlDia_(20, () => { const n = crearPresupuesto_(trabajo); mostrarLineas_(n); return n; });
     toast_(`${num} creado: estas son sus líneas. Cambia el «Precio cliente» (con IVA) o añade líneas en las filas vacías de abajo, y al terminar pulsa Counting Cars ▸ Generar PDF (desde aquí mismo).`,
       '📝 Presupuesto', 15);
   });
@@ -50,7 +50,7 @@ function verLineasDocumento() {
     _ss = SpreadsheetApp.getActiveSpreadsheet();
     const num = documentoSeleccionado_();
     if (!num) return;
-    conBloqueo_(20, () => mostrarLineas_(num));
+    conHojaAlDia_(20, () => mostrarLineas_(num));
   });
 }
 
@@ -60,7 +60,7 @@ function generarPdf() {
     _ss = SpreadsheetApp.getActiveSpreadsheet();
     const num = documentoSeleccionado_();
     if (!num) return;
-    const r = conBloqueo_(30, () => generarPdfDocumento_(num));
+    const r = conHojaAlDia_(30, () => generarPdfDocumento_(num));
     irADocumento_(num);
     ocultarLineas_();
     toast_(`PDF de ${num} guardado en ${r.ruta}.`, '📄 PDF', 8);
@@ -74,7 +74,7 @@ function emitirFactura() {
     _ss = SpreadsheetApp.getActiveSpreadsheet();
     const num = documentoSeleccionado_();
     if (!num) return;
-    const r = conBloqueo_(30, () => emitirFactura_(num));
+    const r = conHojaAlDia_(30, () => emitirFactura_(num));
     irADocumento_(r.num);
     ocultarLineas_();
     toast_(`Factura ${r.num} emitida (${r.total.toFixed(2)} €). PDF en ${r.ruta}.${r.aviso ? ' ' + r.aviso : ''}`, '✅ Factura', 12);
@@ -96,6 +96,9 @@ function verFichaCliente() {
     sh.getRange('B1').activate();
   });
 }
+
+/** Como conBloqueo_, pero antes pone la hoja al día con el código (migraciones): estas acciones leen sus columnas por nombre. */
+function conHojaAlDia_(seg, fn) { return conBloqueo_(seg, () => { actualizarHoja_(false); return fn(); }); }
 
 // ---------------------------------------------------------------- Clientes
 
@@ -273,7 +276,7 @@ function anularFactura() {
     if (!num) return;
     const ui = SpreadsheetApp.getUi();
     if (ui.alert('Anular factura', `¿Anular la factura ${num}? Su PDF irá a la papelera y se quitará de Box.`, ui.ButtonSet.OK_CANCEL) !== ui.Button.OK) return;
-    const r = conBloqueo_(30, () => anularFactura_(num));
+    const r = conHojaAlDia_(30, () => anularFactura_(num));
     irADocumento_(num);
     toast_(`Factura ${num} anulada.${r.presupuesto ? ` El presupuesto ${r.presupuesto} se puede volver a facturar.` : ''}${r.aviso ? ' ' + r.aviso : ''}`, '🚫 Factura anulada', 10);
   });

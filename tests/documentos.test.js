@@ -284,6 +284,23 @@ test('migración 16.0.0: Líneas documento pasa a precio original / mi precio / 
   sinErrores(e);
 });
 
+test('las acciones de documentos ponen antes la hoja al día (migración de Líneas documento sin abrir la hoja)', () => {
+  const e = entorno(), sh = e.ss.getSheetByName(LD);
+  e.run('repararFormulas()');
+  const p1 = e.run(`crearPresupuesto_('0FGJ-1')`);
+  sh.getRange(3, 1, 30, 11).clearContent();
+  sh.getRange(3, 1, 2, 10).setValues([['Nº documento', 'Tipo', 'Concepto', 'Referencia', 'Cantidad', 'Precio', 'Dto', 'Importe', 'IVA', 'ID pieza'],
+    [p1, 'Pieza', 'GEAR 300 1L', 'MOTUL105777', 1, 36.01, '', '', '', 221]]);
+  e.props.VERSION_HOJA = '15.0.1';
+  e.run('reiniciarCaches_()');
+  e.ss.getSheetByName('Presupuestos').getRange(2, 1).activate();
+  e.run('verLineasDocumento()');
+  sinErrores(e);
+  assert.equal(e.props.VERSION_HOJA, e.run('VERSION'));
+  assert.equal(sh.valor(3, 9), 'Precio cliente');
+  assert.deepEqual(filas(e, LD).map(l => [l['Concepto'], Math.round(l['Precio cliente'] * 100) / 100]), [['GEAR 300 1L', 43.57]]);
+});
+
 test('hoja en español: fórmulas con ";"', () => {
   const e = entorno('es_ES');
   e.run(`crearPresupuesto_('0FGJ-1')`);
