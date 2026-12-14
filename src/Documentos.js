@@ -39,7 +39,7 @@ function nuevoPresupuesto() {
       trabajo = r.toUpperCase();
     }
     if (!pedirClienteSiFalta_(trabajo)) return;
-    const num = conHojaAlDia_(20, () => { const n = crearPresupuesto_(trabajo); abrirPestana_(n); return n; });
+    const num = conHojaAlDia_(20, () => { const d = crearDocPresupuesto_(trabajo); abrirPestana_(d.v['Nº'], d); return d.v['Nº']; });
     toast_(`${num} creado: estas son sus líneas. Cambia el «Precio cliente unitario» (sin IVA) o añade líneas en las filas vacías de abajo, y al terminar usa Counting Cars → Guardar y cerrar presupuesto (Ctrl+Alt+Shift+4).`,
       '📝 Presupuesto', 15);
   });
@@ -51,11 +51,18 @@ function verLineasDocumento() {
     _ss = SpreadsheetApp.getActiveSpreadsheet();
     const num = documentoSeleccionado_();
     if (!num) return;
-    conHojaAlDia_(30, () => { if (!pestanaDe_(num)) sincronizarPresupuesto_(num); abrirPestana_(num); });
+    conHojaAlDia_(30, () => {
+      const sh = pestanaDe_(num);
+      if (sh) { sh.activate(); return; }
+      abrirPestana_(num, sincronizarPresupuesto_(num));
+    });
   });
 }
 
-/** Menú «Guardar y cerrar presupuesto» (y atajo): guarda sus líneas, (re)genera el PDF y cierra la pestaña. */
+/**
+ * Menú «Guardar y cerrar presupuesto» (y atajo): guarda sus líneas, (re)genera el PDF, cierra la pestaña y vuelve a
+ * Presupuestos.
+ */
 function generarPdf() {
   ejecutar_('generarPdf', () => {
     _ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -63,13 +70,12 @@ function generarPdf() {
     if (!num) return;
     const pestana = pestanaDe_(num);
     const r = conHojaAlDia_(30, () => {
-      const d = leerDocumento_(num);
-      if (editable_(d)) { guardarPestana_(num); return generarPdfDocumento_(num); }
-      const sh = pestanaDe_(num);
-      return { cerrada: true, cambios: !!sh && clavesLineas_(lineasDePestana_(sh)) !== clavesLineas_(d.lineas), pos: { hoja: d.docs.nombre, fila: d.fila } };
+      const d = leerDocumento_(num), nuevas = pestana ? lineasDePestana_(pestana) : null;
+      if (editable_(d)) return generarPdfDocumento_(num, d, nuevas);
+      return { cerrada: true, cambios: !!nuevas && clavesLineas_(nuevas) !== clavesLineas_(d.lineas), pos: { hoja: d.docs.nombre, fila: d.fila } };
     });
-    irADocumento_(num, r.pos);
     cerrarPestana_(num, pestana);
+    irADocumento_(num, r.pos);
     if (r.cerrada) {
       if (r.cambios) avisar_(`${num} ya está facturado: sus líneas no se pueden cambiar y los cambios no se han guardado. Si hay un error en la factura, anúlala (si no ha llegado al cliente) o haz una rectificativa.`, 'Sin guardar');
       return;
@@ -79,16 +85,16 @@ function generarPdf() {
   });
 }
 
-/** Menú: emite la factura del presupuesto seleccionado (antes guarda las líneas de su pestaña, si está abierta). */
+/** Menú: emite la factura del presupuesto seleccionado (con las líneas de su pestaña, si está abierta). */
 function emitirFactura() {
   ejecutar_('emitirFactura', () => {
     _ss = SpreadsheetApp.getActiveSpreadsheet();
     const num = documentoSeleccionado_();
     if (!num) return;
     const pestana = pestanaDe_(num);
-    const r = conHojaAlDia_(30, () => { guardarPestana_(num); return emitirFactura_(num); });
-    irADocumento_(r.num, r.pos);
+    const r = conHojaAlDia_(30, () => emitirFactura_(num, pestana ? lineasDePestana_(pestana) : null));
     cerrarPestana_(num, pestana);
+    irADocumento_(r.num, r.pos);
     toast_(`Factura ${r.num} emitida (${r.total.toFixed(2)} €). PDF en ${r.ruta}.${r.aviso ? ' ' + r.aviso : ''}`, '✅ Factura', 12);
     verPdf_(r.url, r.num);
   });
@@ -129,8 +135,12 @@ function pedirClienteSiFalta_(trabajo) {
   return true;
 }
 
-/** Como conBloqueo_, pero antes pone la hoja al día con el código (migraciones): estas acciones leen sus columnas por nombre. */
-function conHojaAlDia_(seg, fn) { return conBloqueo_(seg, () => { actualizarHoja_(false); return fn(); }); }
+/**
+ * Como conBloqueo_, pero antes pone la hoja al día con el código (migraciones): estas acciones leen sus columnas por
+ * nombre. También lee Config de entrada: estas acciones leen todo antes de escribir (en Sheets, leer después de escribir
+ * espera a que se recalcule la hoja entera, y es lo que más tarda).
+ */
+function conHojaAlDia_(seg, fn) { return conBloqueo_(seg, () => { actualizarHoja_(false); cfg_('IVA'); return fn(); }); }
 
 // ---------------------------------------------------------------- Clientes
 
@@ -171,7 +181,10 @@ function lineasDeTrabajo_(trabajo) {
   return lineasPresupuesto({ piezas, albaranesSinPiezas: sinPiezas, precioHora: cfg_('PRECIO_HORA'), iva: cfgNum_('IVA') });
 }
 
-function crearPresupuesto_(trabajo) {
+function crearPresupuesto_(trabajo) { return crearDocPresupuesto_(trabajo).v['Nº']; }
+
+/** Crea el presupuesto del trabajo y lo devuelve como leerDocumento_ (sin volver a leerlo). */
+function crearDocPresupuesto_(trabajo) {
   const ft = leerTabla_(HOJA.TRAB).filas.find(f => mismoTrabajo_(f.v['Nº trabajo'], trabajo));
   if (!ft) throw new Error(`No existe el trabajo ${trabajo} en Trabajos.`);
   trabajo = String(ft.v['Nº trabajo']).trim();
@@ -183,19 +196,20 @@ function crearPresupuesto_(trabajo) {
   sincronizarClientes_();
 
   const lineas = lineasDeTrabajo_(trabajo);
-  const docs = leerTabla_(HOJA.PRES), hoy = hoyISO_();
-  const num = siguientePresupuesto_(docs, hoy);
-  const fila = docs.libre;
-  agregarFilas_(docs, [Object.assign({ 'Nº': num, 'Fecha': aFecha_(hoy), 'Cliente': cliente, 'Matrícula': matricula,
-    'Nº trabajo': trabajo, 'Estado': ABIERTO, 'IDs incluidos': textoDeIds(lineas.map(l => l.id)) }, formulasTotales_(fila))]);
-  escribirLineas_(num, lineas);
+  const docs = leerTabla_(HOJA.PRES), tabL = leerTabla_(HOJA.LDOC), hoy = hoyISO_();
+  const num = siguientePresupuesto_(docs, hoy, tabL);
+  prepararEscritura_([docs, tabL]);
+  const fila = docs.libre, v = { 'Nº': num, 'Fecha': aFecha_(hoy), 'Cliente': cliente, 'Matrícula': matricula,
+    'Nº trabajo': trabajo, 'Estado': ABIERTO, 'IDs incluidos': textoDeIds(lineas.map(l => l.id)) };
+  agregarFilas_(docs, [Object.assign({}, v, formulasTotales_(fila))]);
+  escribirLineas_(num, lineas, tabL);
   log_('INFO', 'crearPresupuesto', num, `Presupuesto de ${cliente} (${matricula}, trabajo ${trabajo}) con ${lineas.length} líneas`);
-  return num;
+  return { docs, fila, v, esFact: false, tabL, lineas };
 }
 
 /** Nº del presupuesto nuevo. También cuenta los nº que sólo quedan en «Líneas documento» (fila del presupuesto borrada a mano): si no, heredaría sus líneas. */
-function siguientePresupuesto_(docs, hoy) {
-  const usados = docs.filas.map(f => f.v['Nº']).concat(leerTabla_(HOJA.LDOC).filas.map(f => f.v['Nº documento']));
+function siguientePresupuesto_(docs, hoy, tabL) {
+  const usados = docs.filas.map(f => f.v['Nº']).concat(tabL.filas.map(f => f.v['Nº documento']));
   return siguienteNumeroDoc(cfg_('SERIE_PRESUPUESTOS') || 'P', hoy.slice(0, 4), usados);
 }
 
@@ -209,31 +223,64 @@ function formulasTotales_(r) {
   return { 'Base imponible': loc_(suma('Precio cliente')), 'IVA': loc_(`=${d['Total']}${r}-${d['Base imponible']}${r}`), 'Total': loc_(suma('Precio cliente + IVA')) };
 }
 
-function escribirLineas_(num, lineas) {
-  const tab = leerTabla_(HOJA.LDOC);
-  agregarFilas_(tab, lineas.map(l => ({ 'Nº documento': num, 'Concepto': l.concepto, 'Cantidad': l.cantidad,
-    'Mi precio': l.miPrecio == null ? '' : l.miPrecio, 'Precio cliente unitario': l.precioCliente, 'ID pieza': l.id || '' })));
+function objLinea_(num, l) {
+  return { 'Nº documento': num, 'Concepto': l.concepto, 'Cantidad': l.cantidad, 'Mi precio': l.miPrecio == null ? '' : l.miPrecio,
+    'Precio cliente unitario': l.precioCliente, 'ID pieza': l.id || '' };
+}
+
+/** Añade las líneas de un documento al final de «Líneas documento» (tabL: la tabla ya leída). Devuelve sus filas. */
+function escribirLineas_(num, lineas, tabL) { return agregarFilas_(tabL, lineas.map(l => objLinea_(num, l))); }
+
+/**
+ * Cambia las líneas guardadas del documento d por nuevas sin leer nada: las primeras se escriben encima de las que ya
+ * tenía (con sus fórmulas), las que sobran se añaden al final. Las filas viejas que quedan de más NO se borran aquí
+ * (correrían los nº de fila de lo que se escriba después): se devuelven para borrarlas al final con borrarFilas_.
+ * Deja en d.lineas las nuevas, con su fila.
+ */
+function reemplazarLineas_(d, nuevas) {
+  const tabL = d.tabL, num = String(d.v['Nº']).trim(), viejas = d.lineas.map(l => l.fila).sort((a, b) => a - b);
+  const n = Math.min(viejas.length, nuevas.length), formulas = FORMULAS[HOJA.LDOC] || {}, ancho = anchoTabla_(tabL);
+  const fila = (l, r) => {
+    const o = objLinea_(num, l), arr = new Array(ancho).fill('');
+    for (const h in tabL.map) arr[tabL.map[h] - 1] = o[h] !== undefined ? o[h] : formulas[h] ? loc_(formulas[h](r)) : '';
+    return arr;
+  };
+  sinFiltro_(tabL.sh);
+  for (let i = 0; i < n;) {
+    let j = i + 1;
+    while (j < n && viejas[j] === viejas[j - 1] + 1) j++;
+    tabL.sh.getRange(viejas[i], 1, j - i, ancho).setValues(nuevas.slice(i, j).map((l, k) => fila(l, viejas[i] + k)));
+    i = j;
+  }
+  const filas = viejas.slice(0, n).concat(escribirLineas_(num, nuevas.slice(n), tabL));
+  d.lineas = nuevas.map((l, i) => Object.assign({}, l, { fila: filas[i] }));
+  return viejas.slice(n);
 }
 
 /**
  * Pone las líneas de un presupuesto (no facturado) al día con su trabajo: añade las piezas o albaranes que nunca se han
  * puesto en él (ver lineasPorSincronizar) y quita las de piezas que ya no están (devueltas o borradas). Las demás no se
- * tocan (ni sus precios). Lo puesto se apunta en «IDs incluidos» del presupuesto.
+ * tocan (ni sus precios). Lo puesto se apunta en «IDs incluidos» del presupuesto. Devuelve el documento, con sus líneas
+ * al día en d.lineas.
  */
 function sincronizarPresupuesto_(num) {
   const d = leerDocumento_(num), trabajo = String(d.v['Nº trabajo'] || '').trim();
-  if (!editable_(d) || !trabajo) return;
+  if (!editable_(d) || !trabajo) return d;
   const actuales = lineasDeTrabajo_(trabajo), antes = idsDeTexto(d.v['IDs incluidos']);
   const { nuevas, sobran } = lineasPorSincronizar(d.lineas, actuales, antes);
   const ids = textoDeIds(antes.concat(d.lineas.map(l => l.id), actuales.map(l => l.id)));
+  prepararEscritura_([d.docs, d.tabL]);
   if (ids !== textoDeIds(antes)) actualizarFila_(d.docs, d.fila, { 'IDs incluidos': ids });
-  if (!nuevas.length && !sobran.length) return;
-  const sh = d.tabL.sh;
-  sobran.map(l => l.fila).sort((a, b) => b - a).forEach(f => { sinFiltro_(sh); sh.deleteRow(f); });
-  escribirLineas_(num, nuevas);
+  if (!nuevas.length && !sobran.length) return d;
+  // Primero se añade (al final) y luego se borra: borrar antes correría la fila libre ya leída.
+  const quitar = new Set(sobran.map(l => l.fila));
+  const filas = escribirLineas_(num, nuevas, d.tabL);
+  borrarFilas_(d.tabL.sh, [...quitar]);
+  d.lineas = d.lineas.filter(l => !quitar.has(l.fila)).concat(nuevas.map((l, i) => Object.assign({}, l, { fila: filas[i] })));
   const que = [nuevas.length && `${nuevas.length} línea(s) nueva(s): ${nuevas.map(l => l.concepto).join(', ')}`, sobran.length && `${sobran.length} quitada(s): ${sobran.map(l => l.concepto).join(', ')}`];
   log_('INFO', 'verLineasDocumento', num, `Líneas al día con el trabajo ${trabajo}: ${que.filter(Boolean).join('; ')}`);
   toast_(que.filter(Boolean).join('. '), `🔄 ${num}`, 8);
+  return d;
 }
 
 // ---------------------------------------------------------------- Leer un documento
@@ -260,25 +307,48 @@ function datosTaller_() {
 
 /**
  * (Re)genera el PDF de un documento. Una factura que ya tiene PDF no se vuelve a generar. Pone su total en la columna
- * Factura del trabajo (ver ponerTotalEnTrabajo_). d: el documento ya leído (leerDocumento_), si se tiene.
+ * Factura del trabajo (ver ponerTotalEnTrabajo_). d: el documento ya leído (leerDocumento_), si se tiene. nuevas: las
+ * líneas de su pestaña de edición, que se guardan antes (sólo si han cambiado).
  * Devuelve {url, ruta, nombre, html, totales, aviso, pos}.
  */
-function generarPdfDocumento_(num, d) {
-  const crono = cronometro_('generarPdf');
+function generarPdfDocumento_(num, d, nuevas) {
   d = d || leerDocumento_(num);
-  const v = d.v, iva = cfgNum_('IVA'), esFact = d.esFact, tipo = esFact ? TIPO_DOC.FACT : TIPO_DOC.PRES;
-  if (esFact && String(v['Enlace PDF'] || '').trim()) throw new Error(`La factura ${num} ya tiene su PDF. Una factura emitida no se regenera: si hay un error, haz una rectificativa.`);
-  if (!d.lineas.length) throw new Error(`${num} no tiene líneas en «${HOJA.LDOC}».`);
-  const tot = totalesDocumento(d.lineas, iva), taller = datosTaller_();
+  const datos = datosPdf_(d);
+  let borrar = [];
+  if (nuevas && clavesLineas_(nuevas) !== clavesLineas_(d.lineas)) {
+    borrar = reemplazarLineas_(d, nuevas);
+    log_('INFO', 'guardarPresupuesto', num, `${nuevas.length} línea(s) guardadas desde su pestaña`);
+  }
+  const r = pdfDocumento_(num, d, datos);
+  borrarFilas_(d.tabL.sh, borrar);
+  return r;
+}
+
+/**
+ * Todo lo que hace falta leer de la hoja para el PDF del documento d, antes de escribir nada (en Sheets, cada lectura
+ * después de una escritura espera a que se recalcule la hoja). notas: las de la factura que aún no está escrita.
+ */
+function datosPdf_(d, notas) {
+  const v = d.v, esFact = d.esFact;
   // Factura: los datos del cliente copiados al emitirla. Presupuesto: los de hoy.
   const cli = esFact ? { nombre: v['Cliente'], fiscal: v['Nombre fiscal'] || v['Cliente'], nif: v['NIF'], direccion: v['Dirección'] } : datosCliente_(v['Cliente']);
   const coche = leerTabla_(HOJA.COCHES).filas.find(f => normPlate(f.v['Matrícula']) === normPlate(v['Matrícula']));
-  const fecha = aISO_(v['Fecha']) || hoyISO_();
-  // La factura lleva las Notas de su presupuesto (se emite justo después de copiarlo: son las de ese momento).
-  const notas = esFact ? notasDePresupuesto_(v['Presupuesto']) : v['Notas'];
-  const html = htmlDocumento({ tipo, num, fecha, presupuesto: esFact ? v['Presupuesto'] : '', taller, cliente: cli, matricula: v['Matrícula'], coche: coche ? coche.v['Coche'] : '',
-    lineas: d.lineas, totales: tot, ivaPct: iva, notas });
-  crono.paso('leer datos');
+  // La factura lleva las Notas de su presupuesto.
+  if (notas === undefined) notas = esFact ? notasDePresupuesto_(v['Presupuesto']) : v['Notas'];
+  const tabT = leerTabla_(HOJA.TRAB);
+  prepararEscritura_([d.docs, d.tabL, tabT]);
+  return { iva: cfgNum_('IVA'), taller: datosTaller_(), cli, coche: coche ? coche.v['Coche'] : '', notas, tabT };
+}
+
+/** PDF del documento d con sus líneas (d.lineas) y los datos ya leídos (datosPdf_): Drive y escrituras, sin leer la hoja. */
+function pdfDocumento_(num, d, datos) {
+  const crono = cronometro_('generarPdf');
+  const v = d.v, esFact = d.esFact, tipo = esFact ? TIPO_DOC.FACT : TIPO_DOC.PRES, { iva, taller, cli } = datos;
+  if (esFact && String(v['Enlace PDF'] || '').trim()) throw new Error(`La factura ${num} ya tiene su PDF. Una factura emitida no se regenera: si hay un error, haz una rectificativa.`);
+  if (!d.lineas.length) throw new Error(`${num} no tiene líneas en «${HOJA.LDOC}».`);
+  const tot = totalesDocumento(d.lineas, iva), fecha = aISO_(v['Fecha']) || hoyISO_();
+  const html = htmlDocumento({ tipo, num, fecha, presupuesto: esFact ? v['Presupuesto'] : '', taller, cliente: cli, matricula: v['Matrícula'], coche: datos.coche,
+    lineas: d.lineas, totales: tot, ivaPct: iva, notas: datos.notas });
   const nombre = `${num} ${cli.nombre} ${v['Matrícula'] || ''}`.replace(/[^\p{L}\p{N} ._-]/gu, '').replace(/\s+/g, ' ').trim() + '.pdf';
   const blob = Utilities.newBlob(html, 'text/html', 'doc.html').getAs('application/pdf').setName(nombre);
   crono.paso('convertir a PDF');
@@ -290,7 +360,7 @@ function generarPdfDocumento_(num, d) {
   const avisos = avisosDocumento({ tipo, nif: cli.nif, direccion: cli.direccion, total: tot.total }, taller);
   const cambios = { 'Enlace PDF': url, 'Ver PDF': loc_(`=HYPERLINK("${url}","Ver PDF")`), 'Avisos': avisos.length ? '⚠ ' + avisos.join('; ') : '' };
   actualizarFila_(d.docs, d.fila, cambios);
-  const aviso = esFact || v['Estado'] !== FACTURADO ? ponerTotalEnTrabajo_(v['Nº trabajo'], num, tot.total) : '';
+  const aviso = esFact || v['Estado'] !== FACTURADO ? ponerTotalEnTrabajo_(v['Nº trabajo'], num, tot.total, datos.tabT) : '';
   crono.paso('apuntar');
   log_('INFO', 'generarPdf', num, `PDF guardado en ${ruta}/${nombre} (${crono.fin()})`);
   return { url, ruta, nombre, html, totales: tot, aviso, pos: { hoja: d.docs.nombre, fila: d.fila } };
@@ -352,8 +422,12 @@ function subcarpeta_(padre, nombre) { const it = padre.getFoldersByName(nombre);
 
 // ---------------------------------------------------------------- Emitir factura
 
-/** Emite la factura de un presupuesto (o la reintenta si una factura quedó sin PDF). Devuelve {num, total, ruta, aviso}. */
-function emitirFactura_(numPres) {
+/**
+ * Emite la factura de un presupuesto (o la reintenta si una factura quedó sin PDF). nuevas: las líneas de la pestaña del
+ * presupuesto, si está abierta (se guardan en él y son las que se facturan). Lee todo antes de escribir nada.
+ * Devuelve {num, total, ruta, url, aviso, pos}.
+ */
+function emitirFactura_(numPres, nuevas) {
   const p = leerDocumento_(numPres), v = p.v, iva = cfgNum_('IVA');
   if (p.esFact) {
     if (String(v['Enlace PDF'] || '').trim()) throw new Error(`${numPres} ya es una factura emitida.`);
@@ -362,23 +436,31 @@ function emitirFactura_(numPres) {
     return { num: numPres, total: r.totales.total, ruta: r.ruta, url: r.url, aviso: r.aviso, pos: r.pos };
   }
   if (String(v['Factura'] || '').trim()) throw new Error(`El presupuesto ${numPres} ya se facturó en ${v['Factura']}.`);
-  if (!p.lineas.length) throw new Error(`${numPres} no tiene líneas.`);
-  const tot = totalesDocumento(p.lineas, iva);
+  const cambian = !!nuevas && clavesLineas_(nuevas) !== clavesLineas_(p.lineas), lineas = cambian ? nuevas : p.lineas;
+  if (!lineas.length) throw new Error(`${numPres} no tiene líneas.`);
+  const tot = totalesDocumento(lineas, iva);
   if (!(tot.total > 0)) throw new Error(`${numPres} suma 0 €: revisa las líneas antes de facturar.`);
   const hoy = hoyISO_(), cli = datosCliente_(v['Cliente']), facts = leerTabla_(HOJA.FACTS);
   const num = siguienteNumeroDoc(cfg_('SERIE_FACTURAS') || 'F', hoy.slice(0, 4), facts.filas.map(f => f.v['Nº']));
   // Una factura no puede tener fecha anterior a la última de su serie (numeración correlativa en el tiempo).
   const ultima = facts.filas.map(f => aISO_(f.v['Fecha'])).sort().pop();
   if (ultima && ultima > hoy) throw new Error(`Hay una factura con fecha ${ultima}, posterior a hoy: revisa la fecha del sistema o de esa factura.`);
-
-  agregarFilas_(facts, [{ 'Nº': num, 'Fecha': aFecha_(hoy), 'Cliente': v['Cliente'], 'Matrícula': v['Matrícula'],
+  const fv = { 'Nº': num, 'Fecha': aFecha_(hoy), 'Cliente': v['Cliente'], 'Matrícula': v['Matrícula'],
     'Nº trabajo': v['Nº trabajo'], 'Base imponible': tot.base, 'IVA': tot.iva, 'Total': tot.total, 'Presupuesto': numPres,
-    'Nombre fiscal': cli.fiscal, 'NIF': cli.nif, 'Dirección': cli.direccion }]);
-  escribirLineas_(num, p.lineas);
+    'Nombre fiscal': cli.fiscal, 'NIF': cli.nif, 'Dirección': cli.direccion };
+  const f = { docs: facts, fila: facts.libre, v: fv, esFact: true, tabL: p.tabL };
+  const datos = datosPdf_(f, v['Notas']);
+  prepararEscritura_([p.docs]);
+
+  const borrar = cambian ? reemplazarLineas_(p, nuevas) : [];
+  agregarFilas_(facts, [Object.assign({}, fv)]);
+  const filas = escribirLineas_(num, lineas, p.tabL);
+  f.lineas = lineas.map((l, i) => Object.assign({}, l, { fila: filas[i] }));
   actualizarFila_(p.docs, p.fila, { 'Estado': FACTURADO, 'Factura': num });
   log_('INFO', 'emitirFactura', num, `Factura de ${v['Cliente']} desde ${numPres}: ${tot.total} €`);
-  const f = leerDocumento_(num), r = generarPdfDocumento_(num, f);
+  const r = pdfDocumento_(num, f, datos);
   protegerDocumento_(f);
+  borrarFilas_(p.tabL.sh, borrar);  // al final: borrar filas corre las de debajo (las protecciones se corren con ellas)
   return { num, total: tot.total, ruta: r.ruta, url: r.url, aviso: r.aviso, pos: r.pos };
 }
 
@@ -395,7 +477,7 @@ function anularFactura() {
     const r = conHojaAlDia_(30, () => anularFactura_(num));
     // Las pestañas abiertas de la factura y de su presupuesto eran de sólo lectura: se cierran sin guardar.
     [num, r.presupuesto].forEach(n => { if (abiertas[n]) cerrarPestana_(n, abiertas[n]); });
-    irADocumento_(r.presupuesto || num);
+    irADocumento_(r.presupuesto, r.pos);
     toast_(`Factura ${num} anulada. ${r.nuevo ? 'Su presupuesto ya no existía: se ha creado' : 'Vuelve a estar abierto'} el presupuesto ${r.presupuesto}, con las líneas de la factura.${r.aviso ? ' ' + r.aviso : ''}`, '🚫 Factura anulada', 10);
   });
 }
@@ -408,38 +490,72 @@ function anularFactura_(num) {
   const d = leerDocumento_(num), v = d.v;
   if (!d.esFact) throw new Error(`${num} no es una factura: selecciona su fila en «${HOJA.FACTS}».`);
   if (v['Estado'] === ANULADA) throw new Error(`La factura ${num} ya está anulada.`);
+  // Todo lo que se lee, antes de escribir nada.
+  const lineas = d.lineas.map(l => ({ concepto: l.concepto, cantidad: l.cantidad, miPrecio: l.miPrecio, precioCliente: l.precioCliente, id: l.id }));
+  const pres = leerTabla_(HOJA.PRES), p = pres.filas.find(x => String(x.v['Nº']).trim() === String(v['Presupuesto']).trim());
+  const tabT = leerTabla_(HOJA.TRAB), total = totalesDocumento(lineas, cfgNum_('IVA')).total;
+  prepararEscritura_([d.docs, pres, d.tabL, tabT]);
   const id = idDeEnlace_(v['Enlace PDF']);
   if (id) { try { DriveApp.getFileById(id).setTrashed(true); } catch (e) { log_('AVISO', 'anularFactura', num, `No se ha podido mandar el PDF a la papelera: ${e.message}`); } }
   actualizarFila_(d.docs, d.fila, { 'Estado': ANULADA, 'Ver PDF': '' });
 
-  const lineas = d.lineas.map(l => ({ concepto: l.concepto, cantidad: l.cantidad, miPrecio: l.miPrecio, precioCliente: l.precioCliente, id: l.id }));
-  const pres = leerTabla_(HOJA.PRES), p = pres.filas.find(x => String(x.v['Nº']).trim() === String(v['Presupuesto']).trim());
   let presupuesto, nuevo = !p;
   if (p) {
     presupuesto = String(p.v['Nº']).trim();
-    const viejas = leerDocumento_(presupuesto).lineas.map(l => l.fila);
-    borrarFilas_(d.tabL.sh, viejas);
-    escribirLineas_(presupuesto, lineas);
+    const viejas = d.tabL.filas.filter(x => String(x.v['Nº documento']).trim() === presupuesto).map(x => ({ fila: x.fila }));
+    const borrar = reemplazarLineas_({ tabL: d.tabL, v: p.v, lineas: viejas }, lineas);
     actualizarFila_(pres, p.fila, { 'Estado': ABIERTO, 'Factura': '', 'IDs incluidos': textoDeIds(idsDeTexto(p.v['IDs incluidos']).concat(lineas.map(l => l.id))) });
+    borrarFilas_(d.tabL.sh, borrar);
   } else {
     const hoy = hoyISO_();
-    presupuesto = siguientePresupuesto_(pres, hoy);
+    presupuesto = siguientePresupuesto_(pres, hoy, d.tabL);
     agregarFilas_(pres, [Object.assign({ 'Nº': presupuesto, 'Fecha': aFecha_(hoy), 'Cliente': v['Cliente'], 'Matrícula': v['Matrícula'],
       'Nº trabajo': v['Nº trabajo'], 'Estado': ABIERTO, 'IDs incluidos': textoDeIds(lineas.map(l => l.id)) }, formulasTotales_(pres.libre))]);
-    escribirLineas_(presupuesto, lineas);
+    escribirLineas_(presupuesto, lineas, d.tabL);
   }
-  const aviso = ponerTotalEnTrabajo_(v['Nº trabajo'], num, totalesDocumento(lineas, cfgNum_('IVA')).total);
+  const aviso = ponerTotalEnTrabajo_(v['Nº trabajo'], num, total, tabT);
   log_('INFO', 'anularFactura', num, `Factura anulada; ${presupuesto} ${nuevo ? 'creado' : 'vuelve a estar abierto'} con sus ${lineas.length} líneas`);
-  return { presupuesto, nuevo, aviso };
+  return { presupuesto, nuevo, aviso, pos: { hoja: HOJA.PRES, fila: p ? p.fila : pres.filas[pres.filas.length - 1].fila } };
+}
+
+// ---------------------------------------------------------------- Trabajos que cambian de nº o se borran
+
+function documentosDeTrabajo_(trabajo) {
+  return [HOJA.PRES, HOJA.FACTS].reduce((n, h) => n + leerTabla_(h).filas.filter(f => mismoTrabajo_(f.v['Nº trabajo'], trabajo)).length, 0);
+}
+
+/**
+ * Un trabajo ha cambiado de nº o de matrícula, o se ha borrado y sus albaranes han pasado a otro: sus presupuestos y
+ * facturas pasan a numNuevo. Los presupuestos sin facturar cambian también de matrícula y de cliente (el de ese coche
+ * en Coches, si lo tiene); de una factura emitida sólo cambia el nº de trabajo (su PDF y sus datos no se tocan).
+ */
+function moverDocumentosDeTrabajo_(numViejo, numNuevo, plate) {
+  if (!String(numViejo || '').trim() || !String(numNuevo || '').trim()) return;
+  const coche = plate ? leerTabla_(HOJA.COCHES).filas.find(f => normPlate(f.v['Matrícula']) === plate) : null;
+  const cliente = coche ? String(coche.v['Cliente'] || '').trim() : '';
+  [HOJA.PRES, HOJA.FACTS].forEach(h => {
+    const t = leerTabla_(h);
+    t.filas.filter(f => mismoTrabajo_(f.v['Nº trabajo'], numViejo)).forEach(f => {
+      const cambios = { 'Nº trabajo': numNuevo };
+      if (h === HOJA.PRES && f.v['Estado'] !== FACTURADO && plate) {
+        cambios['Matrícula'] = plate;
+        if (cliente) cambios['Cliente'] = cliente;
+      }
+      if (Object.keys(cambios).every(k => String(f.v[k]) === String(cambios[k]))) return;
+      actualizarFila_(t, f.fila, cambios);
+      log_('INFO', 'moverDocumentos', f.v['Nº'], `Del trabajo ${numViejo} al ${numNuevo}${cambios['Matrícula'] ? ` (${plate})` : ''}`);
+    });
+  });
 }
 
 /**
  * Columna Factura del trabajo = el total de lo último que se ha emitido para él (PDF de un presupuesto o factura). Se
- * pisa siempre. Devuelve un aviso si el trabajo ya no existe.
+ * pisa siempre. t: Trabajos ya leída, si se tiene. Devuelve un aviso si el trabajo ya no existe.
  */
-function ponerTotalEnTrabajo_(trabajo, num, total) {
+function ponerTotalEnTrabajo_(trabajo, num, total, t) {
   if (!String(trabajo || '').trim()) return '';
-  const t = leerTabla_(HOJA.TRAB), f = t.filas.find(x => mismoTrabajo_(x.v['Nº trabajo'], trabajo));
+  t = t || leerTabla_(HOJA.TRAB);
+  const f = t.filas.find(x => mismoTrabajo_(x.v['Nº trabajo'], trabajo));
   if (!f) return `El trabajo ${trabajo} ya no existe: su columna Factura no se ha cambiado.`;
   if (f.v['Factura'] === total) return '';
   actualizarFila_(t, f.fila, { 'Factura': total });
@@ -491,11 +607,12 @@ function docDePestana_(sh) {
 
 function pestanaDe_(num) { return ss_().getSheets().find(sh => docDePestana_(sh) === num) || null; }
 
-/** Abre la pestaña de edición del documento (la crea con sus líneas si no estaba abierta). */
-function abrirPestana_(num) {
+/** Abre la pestaña de edición del documento (la crea con sus líneas si no estaba abierta). d: el documento ya leído, si se tiene. */
+function abrirPestana_(num, d) {
+  d = d || leerDocumento_(num);
   let sh = pestanaDe_(num);
   if (!sh) {
-    const d = leerDocumento_(num), base = hoja_(d.docs.nombre), tipo = d.esFact ? TIPO_DOC.FACT : TIPO_DOC.PRES;
+    const base = hoja_(d.docs.nombre), tipo = d.esFact ? TIPO_DOC.FACT : TIPO_DOC.PRES;
     const mat = normPlate(d.v['Matrícula']) || num;
     const nombre = ss_().getSheetByName(`${tipo} ${mat}`) ? `${tipo} ${mat} (${num})` : `${tipo} ${mat}`;
     sh = ss_().insertSheet(nombre, base.getIndex());
@@ -503,7 +620,7 @@ function abrirPestana_(num) {
   }
   sh.activate();
   sh.getRange(FC_PEST_ + 1, COLS_PEST_.indexOf('Precio cliente unitario') + 1).activate();
-  if (!editable_(leerDocumento_(num))) toast_(`${num} ya está facturado: es sólo para consultar, los cambios no se guardan.`, '🔒 Sólo lectura', 10);
+  if (!editable_(d)) toast_(`${num} ya está facturado: es sólo para consultar, los cambios no se guardan.`, '🔒 Sólo lectura', 10);
   return sh;
 }
 
@@ -541,8 +658,10 @@ function montarPestana_(sh, num, lineas) {
   if (lineas.length) sh.getRange(r, 1, lineas.length, n).setValues(lineas.map(x => COLS_PEST_.map(h => ({
     'Concepto': x.concepto, 'Cantidad': x.cantidad, 'Precio cliente unitario': x.precioCliente, 'Mi precio': x.miPrecio, 'ID pieza': x.id }[h])).map(v => (v == null ? '' : v))));
   const filas = Math.max(lineas.length + 50, 100);
-  ['Precio cliente unitario', 'Precio cliente', 'Precio cliente + IVA', 'Mi precio', 'Mi precio + IVA'].forEach(h => sh.getRange(r, COLS_PEST_.indexOf(h) + 1, filas, 1).setNumberFormat(FMT.euro));
-  ['Precio cliente', 'Precio cliente + IVA', 'Mi precio', 'Mi precio + IVA'].forEach(h => sh.getRange(r, COLS_PEST_.indexOf(h) + 1, filas, 1).setBackground(COLORES.gris));
+  // Columnas seguidas: de «Precio cliente unitario» a «Mi precio + IVA» en euros; las calculadas y Mi precio, en gris.
+  const c = h => COLS_PEST_.indexOf(h) + 1;
+  sh.getRange(r, c('Precio cliente unitario'), filas, c('Mi precio + IVA') - c('Precio cliente unitario') + 1).setNumberFormat(FMT.euro);
+  sh.getRange(r, c('Precio cliente'), filas, c('Mi precio + IVA') - c('Precio cliente') + 1).setBackground(COLORES.gris);
   sh.hideColumns(COLS_PEST_.indexOf('ID pieza') + 1, 1);
   sh.setFrozenRows(fc);
   sh.setTabColor(grupo_(HOJA.PRES).pestana);
@@ -556,18 +675,6 @@ function lineasDePestana_(sh) {
   return sh.getRange(FC_PEST_ + 1, 1, n, COLS_PEST_.length).getValues()
     .filter(x => !vacia(x[i('Concepto')]) || !vacia(x[i('Cantidad')]) || !vacia(x[i('Precio cliente unitario')]))
     .map(x => ({ concepto: x[i('Concepto')], cantidad: x[i('Cantidad')], precioCliente: x[i('Precio cliente unitario')], miPrecio: x[i('Mi precio')], id: x[i('ID pieza')] }));
-}
-
-/** Pasa a «Líneas documento» las líneas de la pestaña abierta del presupuesto (si la hay y no está facturado). */
-function guardarPestana_(num) {
-  const sh = pestanaDe_(num);
-  if (!sh) return;
-  const d = leerDocumento_(num);
-  if (!editable_(d)) return;
-  const lineas = lineasDePestana_(sh);
-  borrarFilas_(d.tabL.sh, d.lineas.map(l => l.fila));
-  escribirLineas_(num, lineas);
-  log_('INFO', 'guardarPresupuesto', num, `${lineas.length} línea(s) guardadas desde «${sh.getName()}»`);
 }
 
 /**
@@ -625,12 +732,17 @@ function preguntar_(titulo, texto) {
 /** Abre la pestaña del documento (Presupuestos o Facturas) con su fila seleccionada. pos: {hoja, fila}, si se sabe. */
 function irADocumento_(num, pos) {
   try {
-    if (pos) { const sh = hoja_(pos.hoja); sh.activate(); sh.getRange(pos.fila, 1).activate(); return; }
-    [HOJA.PRES, HOJA.FACTS].some(h => {
-      const t = leerTabla_(h), f = t.filas.find(x => String(x.v['Nº']).trim() === num);
-      if (f) { t.sh.activate(); t.sh.getRange(f.fila, 1).activate(); }
+    // En la hoja abierta en pantalla: activar en la abierta por ID (ss_) no se ve.
+    const ss = SpreadsheetApp.getActiveSpreadsheet() || ss_();
+    if (!pos) [HOJA.PRES, HOJA.FACTS].some(h => {
+      const f = leerTabla_(h).filas.find(x => String(x.v['Nº']).trim() === num);
+      if (f) pos = { hoja: h, fila: f.fila };
       return !!f;
     });
+    if (!pos) return;
+    const sh = ss.getSheetByName(pos.hoja);
+    sh.activate();
+    sh.getRange(pos.fila, 1).activate();
   } catch (e) { /* sin interfaz (editor o pruebas) */ }
 }
 

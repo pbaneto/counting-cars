@@ -32,7 +32,7 @@ function reasignarAlbaran_(filaAlb, tabTrab, viejo, plate, fechaISO) {
   const numViejo = viejo && String(viejo.v['Nº trabajo']).trim();
   const quedan = viejo ? leerTabla_(HOJA.ALB).filas.filter(f => f.fila !== filaAlb && mismoTrabajo_(f.v['Nº trabajo'], numViejo)).length : 0;
   const accion = !viejo ? 'dejar' : destinoTrabajoViejo({
-    quedan, conCobro: viejo.v['Factura'] !== '' || viejo.v['Pagado'] === true,
+    quedan, conCobro: viejo.v['Factura'] !== '' || viejo.v['Pagado'] === true, conDocumentos: !quedan && documentosDeTrabajo_(numViejo) > 0,
     hayMatricula: !!plate, hayAbierto: !!abierto, abiertoConFactura: !!abierto && filaAbierto.v['Factura'] !== '',
   });
 
@@ -40,6 +40,7 @@ function reasignarAlbaran_(filaAlb, tabTrab, viejo, plate, fechaISO) {
     const num = nextJobNumber(jobPrefix(plate), tabTrab.filas.map(f => f.v['Nº trabajo']));
     actualizarFila_(tabTrab, viejo.fila, { 'Nº trabajo': num, 'Matrícula': plate });
     log_('INFO', 'alEditar', `${HOJA.TRAB}!${viejo.fila}`, `Trabajo ${numViejo} corregido: ahora es ${num} (${plate})`);
+    moverDocumentosDeTrabajo_(numViejo, num, plate);
     return num;
   }
   const num = !plate ? '' : abierto ? abierto.num : crearTrabajo_(tabTrab, plate, fechaISO);
@@ -48,13 +49,14 @@ function reasignarAlbaran_(filaAlb, tabTrab, viejo, plate, fechaISO) {
     toast_(`La factura y el pagado de ${numViejo} han pasado a ${num}. Compruébalos.`, '🔁 Trabajo corregido', 8);
   }
   if (accion === 'mover' || accion === 'borrar') {
+    moverDocumentosDeTrabajo_(numViejo, num, plate);
     sinFiltro_(tabTrab.sh);
     tabTrab.sh.deleteRow(viejo.fila);
     log_('INFO', 'alEditar', HOJA.TRAB, `Trabajo ${numViejo} borrado: se ha quedado sin albaranes` + (accion === 'mover' ? ` (factura y pagado pasan a ${num})` : ''));
   } else if (viejo && quedan) {
     toast_(`${numViejo} sigue con ${quedan} albarán(es). Si también son de otra matrícula, corrígelos.`, '🔁 Trabajo corregido', 8);
   } else if (viejo) {
-    toast_(`${numViejo} se queda sin albaranes y conserva su factura o pagado: revísalo.`, '⚠ Trabajo sin albaranes', 10);
+    toast_(`${numViejo} se queda sin albaranes y conserva su factura, pagado o presupuestos: revísalo.`, '⚠ Trabajo sin albaranes', 10);
   }
   return num;
 }

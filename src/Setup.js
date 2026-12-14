@@ -317,9 +317,16 @@ function colFmt_(sh, h, n, o, filaCab) {
 
 
 
+/** color: un color de fondo, o un estilo de ESTILO_ESTADO ({fondo, texto}). */
 function regla_(sh, a1, formula, color) {
-  const f = loc_(formula);
-  return { formula: f, regla: SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied(f).setBackground(color).setRanges([sh.getRange(a1)]).build() };
+  const f = loc_(formula), b = SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied(f);
+  if (typeof color === 'string') b.setBackground(color);
+  else {
+    if (color.fondo) b.setBackground(color.fondo);
+    if (color.texto) b.setFontColor(color.texto);
+    if (color.fondo) b.setBold(true);
+  }
+  return { formula: f, regla: b.setRanges([sh.getRange(a1)]).build() };
 }
 
 const FMT = { fecha: 'dd/mm/yyyy', fechaHora: 'dd/mm/yyyy hh:mm', euro: '#,##0.00 "€"', euroSigno: '#,##0.00 "€";[Red]-#,##0.00 "€"', texto: '@', pct: '0.##%' };
@@ -381,8 +388,8 @@ function formatoTrabajos_() {
   sh.showColumns(colDe_(sh, 'Nº trabajo'), 1);  // se usa siempre: nunca oculta
   const R = h => `${l[h]}${fc + 1}:${l[h]}${fc + n}`;
   ponerReglas_(sh, [
-    regla_(sh, R('Pagado'), `=AND($${l['Nº trabajo']}${fc + 1}<>"",$${l['Pagado']}${fc + 1}<>TRUE)`, COLORES.error),
-    regla_(sh, R('Pagado'), `=$${l['Pagado']}${fc + 1}=TRUE`, COLORES.ok),
+    regla_(sh, R('Pagado'), `=AND($${l['Nº trabajo']}${fc + 1}<>"",$${l['Pagado']}${fc + 1}<>TRUE)`, ESTILO_ESTADO.pendiente),
+    regla_(sh, R('Pagado'), `=$${l['Pagado']}${fc + 1}=TRUE`, ESTILO_ESTADO.hecho),
     regla_(sh, R('Avisos'), `=LEFT($${l['Avisos']}${fc + 1},1)="⚠"`, COLORES.aviso),
     regla_(sh, R('Avisos'), `=LEFT($${l['Avisos']}${fc + 1},1)="ℹ"`, COLORES.info),
     regla_(sh, R('Coche'), `=LEFT($${l['Coche']}${fc + 1},1)="⚠"`, COLORES.aviso),
@@ -495,12 +502,21 @@ function formatoPresupuestos_() {
   colFmt_(sh, 'IVA', n, { fmt: FMT.euro, gris: true, ancho: 90 });
   colFmt_(sh, 'Total', n, { fmt: FMT.euro, gris: true, ancho: 100 });
   colFmt_(sh, 'Estado', n, { ancho: 100, validacion: SpreadsheetApp.newDataValidation().requireValueInList(ESTADOS_DOC, true).setAllowInvalid(true).build() });
+  sh.getRange(2, colDe_(sh, 'Estado'), n, 1).setHorizontalAlignment('center');
   colFmt_(sh, 'Ver PDF', n, { ancho: 75 });
   colFmt_(sh, 'Factura', n, { fmt: FMT.texto, ancho: 110 });
   colFmt_(sh, 'Avisos', n, { ancho: 300 });
   colFmt_(sh, 'Notas', n, { fmt: FMT.texto, ancho: 300 });
   ocultarColumnas_(sh);
-  ponerReglas_(sh, [regla_(sh, `${l['Avisos']}2:${l['Avisos']}${n + 1}`, `=LEFT($${l['Avisos']}2,1)="⚠"`, COLORES.aviso)]);
+  const E = `${l['Estado']}2:${l['Estado']}${n + 1}`, t = letras_(HOJA.TRAB)['Nº trabajo'];
+  ponerReglas_(sh, [
+    regla_(sh, `${l['Avisos']}2:${l['Avisos']}${n + 1}`, `=LEFT($${l['Avisos']}2,1)="⚠"`, COLORES.aviso),
+    regla_(sh, E, `=$${l['Estado']}2="${FACTURADO}"`, ESTILO_ESTADO.hecho),
+    regla_(sh, E, `=$${l['Estado']}2="${ABIERTO}"`, ESTILO_ESTADO.pendiente),
+    // Su trabajo ya no está en Trabajos (borrado a mano): la fila en gris, como una factura anulada. Una regla de formato
+    // no puede nombrar otra pestaña si no es con INDIRECT.
+    regla_(sh, `A2:${l['IDs incluidos']}${n + 1}`, `=AND($${l['Nº trabajo']}2<>"",COUNTIF(INDIRECT("${HOJA.TRAB}!${t}:${t}"),$${l['Nº trabajo']}2)=0)`, ESTILO_ESTADO.apagado),
+  ]);
 }
 
 function formatoFacturasTaller_() {
@@ -516,11 +532,14 @@ function formatoFacturasTaller_() {
   colFmt_(sh, 'Ver PDF', n, { ancho: 75 });
   colFmt_(sh, 'Presupuesto', n, { fmt: FMT.texto, ancho: 110 });
   colFmt_(sh, 'Estado', n, { ancho: 90 });
+  sh.getRange(2, colDe_(sh, 'Estado'), n, 1).setHorizontalAlignment('center');
   colFmt_(sh, 'Avisos', n, { ancho: 300 });
   ocultarColumnas_(sh);
+  // Anulada: Estado en rojo y el resto de la fila en gris (las reglas van en orden: la primera que cumple, manda).
   ponerReglas_(sh, [
+    regla_(sh, `${l['Estado']}2:${l['Estado']}${n + 1}`, `=$${l['Estado']}2="${ANULADA}"`, ESTILO_ESTADO.anulado),
     regla_(sh, `${l['Avisos']}2:${l['Avisos']}${n + 1}`, `=LEFT($${l['Avisos']}2,1)="⚠"`, COLORES.aviso),
-    regla_(sh, `${l['Estado']}2:${l['Estado']}${n + 1}`, `=$${l['Estado']}2="${ANULADA}"`, COLORES.error),
+    regla_(sh, `A2:${l['Enlace PDF']}${n + 1}`, `=$${l['Estado']}2="${ANULADA}"`, ESTILO_ESTADO.apagado),
   ]);
 }
 
@@ -600,6 +619,14 @@ function montarFicha_() {
   ['Q', 'S'].forEach(c => sh.getRange(`${c}5:${c}1000`).setNumberFormat(FMT.texto));
   ['P', 'W'].forEach(c => sh.getRange(`${c}5:${c}1000`).setNumberFormat(FMT.fecha));
   ['R', 'Y'].forEach(c => sh.getRange(`${c}5:${c}1000`).setNumberFormat(FMT.euro));
+  // Pagado (M) y Estado del presupuesto (S), con los mismos colores que en sus pestañas.
+  ponerReglas_(sh, [
+    regla_(sh, 'M5:M1000', '=$M5=TRUE', ESTILO_ESTADO.hecho),
+    regla_(sh, 'M5:M1000', '=$M5=FALSE', ESTILO_ESTADO.pendiente),
+    regla_(sh, 'S5:S1000', `=$S5="${FACTURADO}"`, ESTILO_ESTADO.hecho),
+    regla_(sh, 'S5:S1000', `=$S5="${ABIERTO}"`, ESTILO_ESTADO.pendiente),
+  ]);
+  ['M', 'S'].forEach(c => sh.getRange(`${c}5:${c}1000`).setHorizontalAlignment('center'));
   fijarFilas_(sh, 4);
 }
 

@@ -816,6 +816,20 @@ test('corregir la matrícula de un albarán: cambia de trabajo sin perder la fac
   editar('Albaranes', 15, [A('Matrícula')], ['']);
   assert.equal(job(15), '');
   assert.equal(trabajo('7NEW-1'), undefined);
+
+  // Un trabajo con presupuesto que se borra al irse su albarán a un trabajo abierto: el presupuesto se va con él
+  const pres = () => plano(tabla(e, 'Presupuestos')).map(d => `${d['Nº']} ${d['Nº trabajo']} ${d['Matrícula']}`).join();
+  editar('Albaranes', 16, [A('Matrícula'), A('Precio con IVA')], ['8888ERR', 20]);
+  e.run(`agregarFilas_(leerTabla_('Presupuestos'), [{ 'Nº': 'P-8', 'Nº trabajo': '8ERR-1', 'Matrícula': '8888ERR', 'Estado': 'Abierto' }])`);
+  editar('Albaranes', 16, [A('Matrícula')], ['1234ABC']);
+  assert.equal(trabajo('8ERR-1'), undefined);
+  assert.equal(pres(), 'P-8 4ABC-1 1234ABC');
+  // Sin matrícula no hay adónde llevarlo: el trabajo se queda
+  editar('Albaranes', 17, [A('Matrícula'), A('Precio con IVA')], ['9999ERR', 20]);
+  e.run(`agregarFilas_(leerTabla_('Presupuestos'), [{ 'Nº': 'P-9', 'Nº trabajo': '9ERR-1', 'Matrícula': '9999ERR', 'Estado': 'Abierto' }])`);
+  editar('Albaranes', 17, [A('Matrícula')], ['']);
+  assert.ok(trabajo('9ERR-1'));
+  assert.equal(pres(), 'P-8 4ABC-1 1234ABC,P-9 9ERR-1 9999ERR');
 });
 
 test('corregir la matrícula en Trabajos cambia el trabajo entero: nº, albaranes y factura', () => {
@@ -824,6 +838,10 @@ test('corregir la matrícula en Trabajos cambia el trabajo entero: nº, albarane
   [10, 11].forEach(r => { alb.put(r, A('Matrícula'), '1111ERR'); alb.put(r, A('Precio con IVA'), 50); e.ctx.__r = alb.getRange(r, A('Matrícula'), 1, A('Precio con IVA') - A('Matrícula') + 1); e.run('alEditar({ range: __r })'); });
   const fila = e.run("(() => { const t = leerTabla_('Trabajos'); const f = t.filas.find(x => x.v['Nº trabajo'] === '1ERR-1'); actualizarFila_(t, f.fila, { 'Factura': 500 }); return f.fila; })()");
 
+  // Un presupuesto abierto, uno facturado y su factura del trabajo: lo siguen cuando cambia de nº
+  e.run(`agregarFilas_(leerTabla_('Presupuestos'), [{ 'Nº': 'P-1', 'Nº trabajo': '1ERR-1', 'Matrícula': '1111ERR', 'Estado': 'Abierto' }, { 'Nº': 'P-2', 'Nº trabajo': '1ERR-1', 'Matrícula': '1111ERR', 'Estado': 'Facturado' }])`);
+  e.run(`agregarFilas_(leerTabla_('Facturas'), [{ 'Nº': 'F-1', 'Nº trabajo': '1ERR-1', 'Matrícula': '1111ERR' }])`);
+  const docs = () => plano(tabla(e, 'Presupuestos')).concat(plano(tabla(e, 'Facturas'))).map(d => `${d['Nº']} ${d['Nº trabajo']} ${d['Matrícula']}`).join();
   const editar = plate => { trab.put(fila, T('Matrícula'), plate); e.ctx.__r = trab.getRange(fila, T('Matrícula')); e.run('alEditar({ range: __r })'); };
   const filas = () => [10, 11].map(r => `${alb.valor(r, A('Nº trabajo'))} ${alb.valor(r, A('Matrícula'))}`).join();
 
@@ -834,6 +852,7 @@ test('corregir la matrícula en Trabajos cambia el trabajo entero: nº, albarane
   const t = plano(tabla(e, 'Trabajos')).find(x => x['Nº trabajo'] === '2NEW-1');
   assert.equal(t['Factura'], 500);
   assert.equal(t['Matrícula'], '2222NEW');
+  assert.equal(docs(), 'P-1 2NEW-1 2222NEW,P-2 2NEW-1 1111ERR,F-1 2NEW-1 1111ERR', 'el facturado y la factura sólo cambian de trabajo');
   assert.ok(!plano(tabla(e, 'Coches')).some(c => ['1111ERR', '2221ERR'].includes(c['Matrícula'])));
   assert.ok(plano(tabla(e, 'Coches')).some(c => c['Matrícula'] === '2222NEW'));
 });

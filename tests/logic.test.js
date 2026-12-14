@@ -7,6 +7,8 @@ test('destinoTrabajoViejo: al corregir la matrícula, el dinero nunca se pierde 
     [{ quedan: 1, conCobro: true, hayMatricula: true, hayAbierto: true, abiertoConFactura: false }, 'dejar'],
     [{ quedan: 0, conCobro: true, hayMatricula: false }, 'dejar'],
     [{ quedan: 0, conCobro: false, hayMatricula: false }, 'borrar'],
+    [{ quedan: 0, conCobro: false, conDocumentos: true, hayMatricula: false }, 'dejar'],
+    [{ quedan: 0, conCobro: false, conDocumentos: true, hayMatricula: true, hayAbierto: true, abiertoConFactura: true }, 'borrar'],
     [{ quedan: 0, conCobro: true, hayMatricula: true, hayAbierto: false }, 'renombrar'],
     [{ quedan: 0, conCobro: false, hayMatricula: true, hayAbierto: false }, 'renombrar'],
     [{ quedan: 0, conCobro: false, hayMatricula: true, hayAbierto: true, abiertoConFactura: true }, 'borrar'],

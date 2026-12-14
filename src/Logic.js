@@ -65,14 +65,16 @@ function nextJobNumber(prefix, existingNumbers) {
 
 /**
  * Un albarán deja su trabajo porque se ha corregido la matrícula: qué se hace con el trabajo viejo.
- *  - 'dejar': aún tiene albaranes, o tiene una factura o un pagado que no tienen adónde ir.
+ * conDocumentos: tiene presupuestos o facturas (al renombrarlo o borrarlo pasan al trabajo nuevo; sin matrícula no hay
+ * trabajo nuevo, y se deja).
+ *  - 'dejar': aún tiene albaranes, o tiene una factura, un pagado o documentos que no tienen adónde ir.
  *  - 'renombrar': la matrícula no tiene trabajo abierto: el viejo pasa a serlo, con su factura, pagado y mes.
  *  - 'borrar': no tiene nada que conservar.
  *  - 'mover': su factura y pagado pasan al trabajo abierto de la matrícula, y se borra.
  */
-function destinoTrabajoViejo({ quedan, conCobro, hayMatricula, hayAbierto, abiertoConFactura }) {
+function destinoTrabajoViejo({ quedan, conCobro, conDocumentos, hayMatricula, hayAbierto, abiertoConFactura }) {
   if (quedan > 0) return 'dejar';
-  if (!hayMatricula) return conCobro ? 'dejar' : 'borrar';
+  if (!hayMatricula) return conCobro || conDocumentos ? 'dejar' : 'borrar';
   if (!hayAbierto) return 'renombrar';
   if (!conCobro) return 'borrar';
   return abiertoConFactura ? 'dejar' : 'mover';

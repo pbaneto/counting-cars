@@ -13,7 +13,7 @@ const TZ = 'Europe/Madrid';
  *  - MENOR: sólo diseño (formato, colores, fórmulas, paneles): la hoja lo reaplica sola.
  *  - PARCHE: arreglo de código que no toca la hoja.
  */
-const VERSION = '29.0.2';
+const VERSION = '29.2.0';
 
 const HOJA = {
   ALB: 'Albaranes', TRAB: 'Trabajos', PIEZAS: 'Piezas', ABONOS: 'Abonos', CUADRE: 'Cuadre RM', COCHES: 'Coches', RESUMEN: 'Resumen',
@@ -178,6 +178,14 @@ const COLORES = {
   gris: '#d9dee6',
   ok: '#5aa9e6', info: '#94dcd0', resaltado: '#ffe680', aviso: '#ffa040', error: '#e8606a',
   rm: '#5aa9e6', otros: '#94dcd0',  // Proveedor en Albaranes
+};
+
+// Columnas de dos estados (Estado de presupuestos y facturas, Pagado): fondo suave y texto del mismo tono, más oscuro.
+const ESTILO_ESTADO = {
+  hecho: { fondo: '#d4efdc', texto: '#1e7a3c' },      // Facturado, Pagado
+  pendiente: { fondo: '#fdecc8', texto: '#9a6200' },  // Abierto, sin pagar
+  anulado: { fondo: '#f9d6d9', texto: '#a3262f' },    // Factura anulada
+  apagado: { texto: '#9aa0a6' },                       // resto de la fila de una factura anulada
 };
 
 // Pestañas por grupo: color de la pestaña y, más oscuro, el de sus cabeceras (texto blanco). Azul y naranja se distinguen

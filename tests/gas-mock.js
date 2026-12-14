@@ -253,6 +253,7 @@ class Hoja {
     this.grid = nuevo;
     this.ss.io.escrito = true;
   }
+  appendRow(fila) { let m = 0; this.grid.forEach((x, k) => { const r = Number(k.split(',')[0]); if (r > m) m = r; }); fila.forEach((v, i) => this.put(m + 1, i + 1, v)); return this; }
   getLastRow() { this.ss.io.leer(`${this.name}.getLastRow`); let m = 0; this.grid.forEach((x, k) => { const r = Number(k.split(',')[0]); if (r > m) m = r; }); return m; }
   getMaxColumns() { return Math.max(26, this.getLastColumn()); }
   getLastColumn() { let m = 0; this.grid.forEach((x, k) => { const c = Number(k.split(',')[1]); if (c > m) m = c; }); return m; }

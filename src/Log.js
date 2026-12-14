@@ -15,6 +15,8 @@ function volcarLog_() {
   _buffer = [];
   try {
     const sh = hoja_(HOJA.REG);
+    // Pocas filas: appendRow no lee nada (leer la última fila después de escribir espera a que se recalcule la hoja).
+    if (pend.length <= 3) { pend.forEach(r => sh.appendRow(r)); return; }
     const ini = Math.max(sh.getLastRow(), 1) + 1;
     sh.getRange(ini, 1, pend.length, 5).setValues(pend);
   } catch (e) { Logger.log('No se pudo escribir en Registro: ' + e.message); }

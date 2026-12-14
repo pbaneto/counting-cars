@@ -210,6 +210,7 @@ function editarTrabajos_(r0, n, c0, nc) {
         log_('INFO', 'alEditar', `${HOJA.TRAB}!${r}`, `Trabajo ${numAntes} corregido: ahora es ${g('Nº trabajo')} (${plate})`);
       }
       const antes = cambiarCocheDeAlbaranes_(numAntes, g('Nº trabajo'), tab, plate);
+      moverDocumentosDeTrabajo_(numAntes, g('Nº trabajo'), plate);
       tocaAbonos = tocaAbonos || antes.length > 0;
       antes.filter(p => p !== plate).forEach(quitarCocheSinUso_);
       coches = null;

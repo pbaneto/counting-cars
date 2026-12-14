@@ -411,3 +411,34 @@ test('migración 29.0.0: Borrador y Emitido pasan a Abierto y las pestañas abie
   assert.deepEqual(e.ss.getSheetByName('Presupuesto 2500FGJ').imagenes, []);
   sinErrores(e);
 });
+test('rapidez: guardar y cerrar, abrir, emitir, anular y crear leen todo antes de escribir (leer tras escribir espera al recálculo)', () => {
+  const e = entorno();
+  e.run('repararFormulas()');
+  e.carpetas.PADRE.createFolder('Taller');
+  // La primera vez se buscan las carpetas de Drive y se apuntan en Config: eso sí lee después de escribir
+  e.run(`(() => { const w = crearPresupuesto_('6DEF-1'); generarPdfDocumento_(w); emitirFactura_(w); })()`);
+  const num = e.run(`crearPresupuesto_('0FGJ-1')`);
+  e.run(`abrirPestana_('${num}')`);
+  const t = e.ss.getSheetByName('Presupuesto 2500FGJ');
+  const medir = (f, antes) => {
+    if (antes) antes();
+    e.ss.io.escrito = false; e.ss.io.lecturasTrasEscribir.length = 0;
+    e.run(f);
+    assert.deepEqual(Array.from(e.ss.io.lecturasTrasEscribir), [], f);
+  };
+  medir('generarPdf()', () => { t.put(4, 3, 40); t.put(8, 1, 'Extra'); t.put(8, 2, 1); t.put(8, 3, 5); t.getRange(4, 1).activate(); });
+  assert.equal(e.ss.getActiveSheet().getName(), 'Presupuestos', 'al cerrar vuelve a Presupuestos');
+  assert.deepEqual(filas(e, LD).filter(l => l['Nº documento'] === num).map(l => [l['Concepto'], l['Precio cliente unitario']]),
+    [['GEAR 300 1L', 40], ['GEAR POWER 75W80 1L', 21.85], ['ARTICULACION', 170.74], ['Mano de obra', 0], ['Extra', 5]]);
+  assert.ok(e.run(`leerTabla_('${LD}').filas.filter(f => f.v['Nº documento'] === '${num}').map(f => f.fila)`).every(r => /IVA/.test(e.ss.getSheetByName(LD).cell(r, 6).f)), 'con sus fórmulas');
+  medir('verLineasDocumento()', () => e.ss.getSheetByName('Presupuestos').getRange(3, 1).activate());
+  const t2 = e.ss.getActiveSheet();
+  medir('emitirFactura()', () => { t2.put(8, 3, 6); t2.getRange(4, 1).activate(); });
+  const f = filas(e, 'Facturas')[1]['Nº'];
+  assert.equal(filas(e, LD).filter(l => l['Nº documento'] === f).pop()['Precio cliente unitario'], 6);
+  medir('anularFactura()', () => e.run(`irADocumento_('${f}')`));
+  assert.equal(doc(e, num)['Estado'], 'Abierto');
+  medir('nuevoPresupuesto()', () => e.ss.getSheetByName('Trabajos').getRange(e.run(`leerTabla_('Trabajos').filas.find(f => f.v['Nº trabajo'] === '6DEF-1').fila`), 1).activate());
+  assert.match(filas(e, 'Registro').map(r => r['Mensaje']).join('\n'), /Factura anulada/, 'el registro se sigue escribiendo');
+  sinErrores(e);
+});

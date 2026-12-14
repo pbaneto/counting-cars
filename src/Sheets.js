@@ -180,7 +180,9 @@ function agregarFilas_(tabla, objs) {
     return arr;
   });
   const ultima = inicio + data.length - 1;
-  if (ultima > tabla.sh.getMaxRows()) tabla.sh.insertRowsAfter(tabla.sh.getMaxRows(), ultima - tabla.sh.getMaxRows() + 100);
+  // maxFilas: lo pone quien lee todo antes de escribir (prepararEscritura_), para no leerlo aquí después de escribir.
+  const max = tabla.maxFilas || tabla.sh.getMaxRows();
+  if (ultima > max) { tabla.sh.insertRowsAfter(max, ultima - max + 100); tabla.maxFilas = ultima + 100; }
   tabla.sh.getRange(inicio, 1, data.length, ancho).setValues(data);
   (tabla.esq.casillas || []).forEach(h => tabla.sh.getRange(inicio, tabla.map[h], data.length, 1).setDataValidation(checkbox_()));
   const filas = objs.map((o, k) => {
@@ -189,6 +191,15 @@ function agregarFilas_(tabla, objs) {
   });
   tabla.libre = inicio + data.length;
   return filas;
+}
+
+/**
+ * Deja leído lo que agregarFilas_ y actualizarFila_ leerían de estas tablas (filtro y nº de filas), para escribir
+ * después sin leer: en Sheets, una lectura después de escribir espera a que se recalcule la hoja. Después de borrar
+ * filas de una de ellas, no se le añaden más (su maxFilas ya no vale).
+ */
+function prepararEscritura_(tablas) {
+  tablas.forEach(t => { sinFiltro_(t.sh); t.maxFilas = t.sh.getMaxRows(); });
 }
 
 /** Borra filas enteras (nº de fila), de abajo arriba y por tramos seguidos. */
