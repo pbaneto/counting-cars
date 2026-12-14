@@ -131,7 +131,7 @@ class Filtro {
 
 class Hoja {
   constructor(ss, name, id) {
-    this.ss = ss; this.name = name; this.id = id; this.grid = new Map(); this.maxRows = 1000; this.validacionesLimpiadas = []; this.validaciones = new Map(); this.combinadas = []; this.reglas = []; this.autoajustes = []; this.filasOcultas = new Set(); this.anchos = {}; this.ocultas = [];
+    this.ss = ss; this.name = name; this.id = id; this.grid = new Map(); this.maxRows = 1000; this.validacionesLimpiadas = []; this.validaciones = new Map(); this.combinadas = []; this.reglas = []; this.autoajustes = []; this.filasOcultas = new Set(); this.anchos = {}; this.ocultas = []; this.imagenes = [];
     this.filtro = null;
     return new Proxy(this, { get: (t, k, rcv) => (k in t || typeof k === 'symbol' ? Reflect.get(t, k, t) : chain()) });
   }
@@ -158,7 +158,9 @@ class Hoja {
     } else if (v === '' || v == null) this.grid.delete(r + ',' + c);
     else this.grid.set(r + ',' + c, { v, f: '' });
   }
-  getName() { return this.name; } getSheetId() { return this.id; }
+  getImages() { return this.imagenes.map(img => Object.assign(img, { remove: () => { this.imagenes = this.imagenes.filter(x => x !== img); } })); }
+  insertImage(blob, c, r) { const img = { blob, c, r, script: '', setWidth() { return img; }, setHeight() { return img; }, assignScript(f) { img.script = f; return img; } }; this.imagenes.push(img); return img; }
+  getName() { return this.name; } getSheetId() { return this.id; } getIndex() { return this.ss.sheets.indexOf(this) + 1; }
   activate() { this.ss.activa = this; this.oculto = false; return this; }
   hideSheet() { this.oculto = true; if (this.ss.activa === this) this.ss.activa = this.ss.sheets.find(x => !x.oculto); return this; }
   showSheet() { this.oculto = false; return this; }
@@ -291,8 +293,11 @@ function crearEntorno(opts = {}) {
   };
   ss.getSheets = () => ss.sheets;
   ss.getSheetByName = n => ss.sheets.find(s => s.name === n) || null;
-  ss.insertSheet = n => { const s = new Hoja(ss, n, idSeq++); ss.sheets.push(s); return s; };
-  ss.deleteSheet = s => { ss.sheets = ss.sheets.filter(x => x !== s); };
+  ss.insertSheet = (n, i) => {
+    if (ss.sheets.some(x => x.name === n)) throw new Error(`Ya existe una hoja con el nombre "${n}".`);
+    const s = new Hoja(ss, n, idSeq++); ss.sheets.splice(i == null ? ss.sheets.length : i, 0, s); ss.activa = s; return s;
+  };
+  ss.deleteSheet = s => { ss.sheets = ss.sheets.filter(x => x !== s); if (ss.activa === s) ss.activa = ss.sheets.find(x => !x.oculto); };
   ss.insertSheet('Hoja 1');
 
   // Drive simulado
@@ -336,6 +341,7 @@ function crearEntorno(opts = {}) {
     Utilities: { formatDate: (d, tz, f) => { const s = new Intl.DateTimeFormat('sv-SE', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d); return f === 'yyyy-MM-dd' ? s : s; },
       base64Encode: b => (b && b.nombre) || 'AAAA', sleep() {},
       // HTML -> PDF simulado: el "PDF" guarda el HTML para poder comprobar lo que lleva.
+      base64Decode: s => Buffer.from(s, 'base64'),
       newBlob: (contenido, mime, nombre) => { const b = { contenido, mime, nombre, getAs(m) { return Object.assign({}, b, { mime: m, getAs: b.getAs, setName: b.setName }); }, setName(n) { this.nombre = n; return this; } }; return b; } },  // el "contenido" de un PDF simulado es su nombre
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty: (k, v) => { props[k] = String(v); }, deleteProperty: k => { delete props[k]; } }) },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },

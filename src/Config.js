@@ -13,7 +13,7 @@ const TZ = 'Europe/Madrid';
  *  - MENOR: sólo diseño (formato, colores, fórmulas, paneles): la hoja lo reaplica sola.
  *  - PARCHE: arreglo de código que no toca la hoja.
  */
-const VERSION = '27.0.0';
+const VERSION = '29.0.0';
 
 const HOJA = {
   ALB: 'Albaranes', TRAB: 'Trabajos', PIEZAS: 'Piezas', ABONOS: 'Abonos', CUADRE: 'Cuadre RM', COCHES: 'Coches', RESUMEN: 'Resumen',
@@ -71,10 +71,11 @@ const ESQUEMA = {
     // Una fila por presupuesto: nº al crearlo (P-2026-0001) y totales por fórmula sobre sus líneas.
     // IDs incluidos (oculta): las piezas y albaranes que ya se han puesto alguna vez en sus líneas. Al reabrirlo sólo se
     // añade lo que no está ahí: una línea borrada a mano no vuelve.
+    // Notas: texto libre a mano; si tiene algo, sale en el PDF debajo de los totales.
     cabeceras: ['Nº', 'Fecha', 'Cliente', 'Matrícula', 'Nº trabajo', 'Base imponible', 'IVA', 'Total', 'Estado', 'Ver PDF',
-      'Factura', 'Avisos', 'Enlace PDF', 'IDs incluidos'],
-    visibles: 12,
-    entradas: ['Nº', 'Fecha', 'Cliente', 'Matrícula', 'Nº trabajo', 'Estado', 'Ver PDF', 'Factura', 'Avisos', 'Enlace PDF', 'IDs incluidos'],
+      'Factura', 'Avisos', 'Notas', 'Enlace PDF', 'IDs incluidos'],
+    visibles: 13,
+    entradas: ['Nº', 'Fecha', 'Cliente', 'Matrícula', 'Nº trabajo', 'Estado', 'Ver PDF', 'Factura', 'Avisos', 'Notas', 'Enlace PDF', 'IDs incluidos'],
     filasFormato: 0,
   },
   'Facturas': {
@@ -88,13 +89,12 @@ const ESQUEMA = {
     filasFormato: 0,
   },
   'Líneas documento': {
-    filaCabecera: 3,  // filas 1-2: totales del documento que se está editando (ver panelTotalesDocumento_)
+    filaCabecera: 3,  // filas 1-2 vacías (eran los totales del documento abierto, antes de las pestañas de edición)
     // Lo que paga el cliente por unidad es «Precio cliente unitario» (sin IVA): al crear la línea, el PVP de la pieza; se
     // cambia a mano. Precio cliente (+ IVA) y Mi precio (+ IVA): de la línea entera (cantidad incluida); mi precio no sale
-    // en el PDF. Ocultas: Nº documento (el documento abierto está en el panel de arriba) e ID pieza (de qué pieza es cada línea).
+    // en el PDF. Oculta: ID pieza (de qué pieza es cada línea). La pestaña entera está oculta: se edita en la de cada documento.
     cabeceras: ['Nº documento', 'Concepto', 'Cantidad', 'Precio cliente unitario', 'Precio cliente', 'Precio cliente + IVA', 'Mi precio', 'Mi precio + IVA', 'ID pieza'],
     visibles: 8,
-    ocultas: ['Nº documento'],
     entradas: ['Nº documento', 'Concepto', 'Cantidad', 'Precio cliente unitario', 'Mi precio', 'ID pieza'],
     filasFormato: 3000,
   },

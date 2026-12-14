@@ -33,6 +33,26 @@ const MIGRACIONES = {
     procesarPiezasPendientes_();
     sincronizarPiezas_();
   },
+  // Presupuestos: columna Notas detrás de Avisos (se añade al final y se mueve a su sitio).
+  '28.0.0': () => {
+    const sh = hoja_(HOJA.PRES), ancho = Math.max(1, sh.getLastColumn());
+    const cab = sh.getRange(1, 1, 1, ancho).getValues()[0].map(x => String(x).trim());
+    if (cab.indexOf('Notas') < 0) {
+      sinFiltro_(sh);
+      sh.getRange(1, ancho + 1).setValue('Notas');
+    }
+    reordenarColumnas_(HOJA.PRES);
+    SpreadsheetApp.flush();  // sin esto, el diseño de justo después leía las cabeceras de antes de mover la columna
+    _letras = {};
+  },
+  // Presupuestos: Estado Abierto / Facturado (antes Borrador / Emitido / Facturado). Las pestañas de edición abiertas
+  // pierden el botón «Guardar y cerrar» (ahora está en el menú).
+  '29.0.0': () => {
+    const t = leerTabla_(HOJA.PRES);
+    if (t.map['Estado'] && t.sh.getMaxRows() > 1) t.sh.getRange(2, t.map['Estado'], t.sh.getMaxRows() - 1, 1).clearDataValidations();
+    t.filas.filter(f => ['Borrador', 'Emitido'].indexOf(String(f.v['Estado']).trim()) >= 0).forEach(f => actualizarFila_(t, f.fila, { 'Estado': ABIERTO }));
+    ss_().getSheets().filter(sh => docDePestana_(sh)).forEach(sh => sh.getImages().forEach(img => img.remove()));
+  },
 };
 
 /** Precio con IVA de los albaranes creados desde Piezas: la fórmula, con las columnas de Piezas de ahora. */

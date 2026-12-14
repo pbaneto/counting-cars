@@ -7,8 +7,7 @@ function alAbrir() {
     .addSeparator()
     .addItem('Nuevo presupuesto   (Ctrl+Alt+Shift+2)', 'nuevoPresupuesto')
     .addItem('Editar líneas del presupuesto   (Ctrl+Alt+Shift+3)', 'verLineasDocumento')
-    .addItem('Generar PDF   (Ctrl+Alt+Shift+4)', 'generarPdf')
-    .addItem('Salir sin guardar   (Ctrl+Alt+Shift+5)', 'salirSinGuardar')
+    .addItem('Guardar y cerrar presupuesto   (Ctrl+Alt+Shift+4)', 'generarPdf')
     .addItem('Emitir factura', 'emitirFactura')
     .addItem('Anular factura', 'anularFactura')
     .addToUi();
@@ -18,7 +17,9 @@ function alAbrir() {
     if (!lock.tryLock(1000)) return;
     try {
       if (actualizarHoja_(false)) toast_(`Hoja actualizada a la versión ${VERSION}.`);
-      ocultarLineas_(true);
+      ocultarLineas_();
+      const abiertas = pestanasAbiertas_();
+      if (abiertas.length) toast_(`Sin guardar: ${abiertas.join(', ')}. Al terminar, Counting Cars → Guardar y cerrar presupuesto en cada una.`, '📝 Presupuestos abiertos', 10);
     } finally { lock.releaseLock(); }
   }, true);
 }
@@ -58,8 +59,7 @@ function alEditar(e) {
       else if (nombre === HOJA.PIEZAS) editarPiezas_(r0, n, c0, nc);
       else if (nombre === HOJA.ABONOS) editarAbonos_(r0, n, c0);
       else if (nombre === HOJA.LINEAS) editarLineas_(r0, n, c0, nc);
-      else if (nombre === HOJA.CLIENTES) editarConFormulas_(nombre, r0, n, c0, nc);
-      else if (nombre === HOJA.LDOC) editarLineasDocumento_(r0, n, c0, nc);
+      else if (nombre === HOJA.CLIENTES || nombre === HOJA.LDOC) editarConFormulas_(nombre, r0, n, c0, nc);
       else editarCoches_(r0, n);
       crono.paso(`editar ${nombre}`);
       crono.fin();

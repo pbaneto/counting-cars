@@ -498,6 +498,7 @@ function formatoPresupuestos_() {
   colFmt_(sh, 'Ver PDF', n, { ancho: 75 });
   colFmt_(sh, 'Factura', n, { fmt: FMT.texto, ancho: 110 });
   colFmt_(sh, 'Avisos', n, { ancho: 300 });
+  colFmt_(sh, 'Notas', n, { fmt: FMT.texto, ancho: 300 });
   ocultarColumnas_(sh);
   ponerReglas_(sh, [regla_(sh, `${l['Avisos']}2:${l['Avisos']}${n + 1}`, `=LEFT($${l['Avisos']}2,1)="⚠"`, COLORES.aviso)]);
 }
@@ -537,40 +538,10 @@ function formatoLineasDoc_() {
   cf('Mi precio + IVA', { fmt: FMT.euro, gris: true });
   cf('ID pieza', { fmt: FMT.texto, gris: true });
   ocultarColumnas_(sh);
-  panelTotalesDocumento_(sh, letras_(HOJA.LDOC), fc);
-  ajustarAnchosLineas_(sh);
-}
-
-/**
- * Anchos de «Líneas documento» a la medida de lo que hay escrito, títulos incluidos (se rehacen cada vez que se abre un
- * documento). Con el ajuste de texto puesto, el autoajuste parte los títulos en dos líneas en vez de ensanchar la columna.
- */
-function ajustarAnchosLineas_(sh) {
-  const esq = ESQUEMA['Líneas documento'], n = esq.visibles;
-  sh.getRange(filaCab_(HOJA.LDOC), 1, 1, n).setWrap(false);
-  // Nº documento (columna A) está oculta: el autoajuste se queda en las que se ven.
-  sh.autoResizeColumns(2, n - 1);
-  // El autoajuste a veces deja el título (en negrita) cortado: nunca más estrecha que su título.
-  esq.cabeceras.slice(1, n).forEach((h, i) => {
-    const minimo = Math.ceil(h.length * 8 + 24);
-    if (sh.getColumnWidth(i + 2) < minimo) sh.setColumnWidth(i + 2, minimo);
-  });
-}
-
-/**
- * Encima de la cabecera de «Líneas documento» (desde la columna B: la A está oculta): los totales del documento abierto,
- * cuyo Nº está en PANEL_DOC_ (lo escribe mostrarLineas_). Misma cuenta que los totales de Presupuestos y que totalesDocumento.
- */
-const PANEL_DOC_ = 'E2';
-function panelTotalesDocumento_(sh, l, fc) {
-  const suma = h => `=${sumaLineas_(l, fc + 1, '', '$E$2', h)}`;
-  const cols = [['Total sin IVA', suma('Precio cliente')], ['IVA', '=D2-B2'], ['Total con IVA', suma('Precio cliente + IVA')], ['Documento', documentoAbierto_()]];
+  // Antes de las pestañas de edición: filas 1-2 con los totales del documento abierto y las líneas de los demás ocultas.
+  // Escribir en filas ocultas no guarda las fórmulas (ver sinFiltro_): se enseñan todas.
   sh.getRange(1, 1, fc - 1, sh.getMaxColumns()).breakApart().clearContent().clearFormat().clearDataValidations();
-  sh.getRange(1, 2, 1, cols.length).setValues([cols.map(c => c[0])])
-    .setBackground(colorCab_(sh.getName())).setFontColor('#ffffff').setFontWeight('bold').setHorizontalAlignment('center');
-  sh.getRange(PANEL_DOC_).setNumberFormat(FMT.texto);
-  sh.getRange(2, 2, 1, cols.length).setValues([cols.map(c => loc_(c[1]))]).setHorizontalAlignment('center').setFontWeight('bold').setFontSize(11);
-  sh.getRange(2, 2, 1, 3).setNumberFormat(FMT.euro);
+  sh.showRows(1, sh.getMaxRows());
 }
 
 /** Suma de la columna h (Precio cliente o Precio cliente + IVA) de las líneas del documento doc. hoja: '' o "'Líneas documento'!". */

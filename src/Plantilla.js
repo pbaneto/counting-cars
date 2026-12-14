@@ -23,7 +23,7 @@ function fechaEs_(iso) { return iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${
 /**
  * d: {tipo, num, fecha (ISO), presupuesto (nº del presupuesto de origen, en facturas), taller:{nombre,nif,direccion,telefono,email,iban},
  *     cliente:{nombre,fiscal,nif,direccion,telefono,email}, matricula, coche, lineas:[{concepto, cantidad, precioCliente (por unidad, sin IVA)}]; en el PDF: precio sin IVA, IVA y total con IVA de cada línea,
- *     totales:{base,iva,total}, ivaPct}
+ *     totales:{base,iva,total}, ivaPct, notas (texto libre del presupuesto; sin notas no sale nada)}
  * Blanco y negro: cliente a la izquierda y taller a la derecha, las líneas con su IVA y, al pie, sólo dónde pagar.
  * El presupuesto no lleva título; la factura sí («FACTURA», encima de la raya), porque tiene que decirlo.
  */
@@ -42,6 +42,7 @@ function htmlDocumento(d) {
   const vehiculo = linea([d.coche, d.matricula]);
   if (vehiculo) refs.push(`Vehículo: <b>${vehiculo}</b>`);
   const iva = `IVA ${numEs_(d.ivaPct * 100)} %`;
+  const notas = String(d.notas == null ? '' : d.notas).trim();
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
   body { font-family: Arial, Helvetica, sans-serif; font-size: 9.5pt; color: #111; margin: 0; }
   .hoja { padding: 30px 36px 20px 36px; }
@@ -57,6 +58,7 @@ function htmlDocumento(d) {
   .n, .lineas th.n { text-align: right; white-space: nowrap; }
   .tot td { padding: 2px 3px; }
   .total td { font-size: 13pt; font-weight: bold; border-top: 1.5px solid #111; padding-top: 6px; }
+  .notas { margin-top: 20px; }
   .pago { border-top: 1px solid #ccc; padding-top: 6px; margin-top: 20px; }
 </style></head><body><div class="hoja">
 <table><tr>
@@ -77,6 +79,7 @@ ${esFact ? '<div class="titulo">FACTURA</div>' : ''}<div class="refs"${esFact ? 
     <tr class="total"><td>${esFact ? 'TOTAL A PAGAR' : 'TOTAL'}</td><td class="n">${euros_(d.totales.total)}</td></tr>
   </table>
 </td></tr></table>
+${notas ? `<div class="notas"><div class="peq b">Notas</div>${escHtml_(notas).replace(/\r?\n/g, '<br>')}</div>` : ''}
 ${t.iban ? `<div class="pago">Pago por transferencia a <b class="iban">${escHtml_(t.iban)}</b></div>` : ''}
 </div></body></html>`;
 }

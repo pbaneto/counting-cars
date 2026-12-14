@@ -29,14 +29,9 @@
         "defaultShortcut": "Ctrl+Alt+Shift+3"
       },
       {
-        "menuName": "Generar PDF",
+        "menuName": "Guardar y cerrar presupuesto",
         "functionName": "generarPdf",
         "defaultShortcut": "Ctrl+Alt+Shift+4"
-      },
-      {
-        "menuName": "Salir sin guardar",
-        "functionName": "salirSinGuardar",
-        "defaultShortcut": "Ctrl+Alt+Shift+5"
       }
     ]
   }

@@ -42,35 +42,26 @@ function sinFiltro_(sh) {
     }
     criterios.forEach(([c]) => f.removeColumnFilterCriteria(c));
   }
-  // «Líneas documento» no tiene filtro: oculta las líneas de los otros documentos (mostrarLineas_). Se enseñan todas.
-  let documento = '';
-  if (nombre === HOJA.LDOC) {
-    documento = PropertiesService.getScriptProperties().getProperty(PROP_DOC_LINEAS_) || '';
-    const fc = ESQUEMA['Líneas documento'].filaCabecera;
-    if (documento && sh.getMaxRows() > fc) sh.showRows(fc + 1, sh.getMaxRows() - fc);
-  }
-  _filtros[nombre] = { sh, criterios, documento };
+  _filtros[nombre] = { sh, criterios };
 }
 
 /**
  * Para escribir en una fila que se ve no hace falta quitar el filtro: quitarlo y volver a ponerlo hace que, mientras
- * dura la ejecución, aparezcan todas las filas (p. ej. las líneas de otros presupuestos al editar uno).
+ * dura la ejecución, aparezcan todas las filas.
  */
 function sinFiltroSiOculta_(sh, fila) {
   if (_filtros && sh.getName() in _filtros) return;
-  if (sh.getName() === HOJA.LDOC) { if (sh.isRowHiddenByUser(fila)) sinFiltro_(sh); return; }
   if (sh.getFilter() && sh.isRowHiddenByFilter(fila)) sinFiltro_(sh);
 }
 
 function restaurarFiltros_() {
-  const pend = Object.keys(_filtros || {}).map(n => _filtros[n]).filter(x => x.criterios.length || x.documento);
+  const pend = Object.keys(_filtros || {}).map(n => _filtros[n]).filter(x => x.criterios.length);
   _filtros = null;
   if (!pend.length) return;
   SpreadsheetApp.flush();
-  pend.forEach(({ sh, criterios, documento }) => {
+  pend.forEach(({ sh, criterios }) => {
     const f = sh.getFilter();
     if (f) criterios.forEach(([c, k]) => f.setColumnFilterCriteria(c, k));
-    if (documento) ocultarLineasDeOtros_(sh, documento);
   });
 }
 
@@ -159,7 +150,6 @@ function filaCabecera_(nombre, todo) {
   if (h < fc) {
     sh.insertRowsBefore(h, fc - h);
     if (nombre === HOJA.TRAB) panelResumenTrabajos_(sh, esq.filasFormato, letras_(nombre), fc);
-    if (nombre === HOJA.LDOC) panelTotalesDocumento_(sh, letras_(nombre), fc);
   } else {
     const vacias = [];
     for (let r = h - 1; r >= 1 && vacias.length < h - fc; r--) if (vacia(todo[r - 1])) vacias.push(r);
