@@ -479,6 +479,8 @@ function bloquesSeguidos_(filas) {
 const COLS_PEST_ = ['Concepto', 'Cantidad', 'Precio cliente unitario', 'Precio cliente', 'Precio cliente + IVA', 'Mi precio', 'Mi precio + IVA', 'ID pieza'];
 const FC_PEST_ = 3;
 const CELDA_NUM_PEST_ = 'D2';
+const ANCHOS_PEST_ = { 'Concepto': 340, 'Cantidad': 90, 'Precio cliente unitario': 210, 'Precio cliente': 140, 'Precio cliente + IVA': 185,
+  'Mi precio': 110, 'Mi precio + IVA': 145 };
 
 /** Nº del documento que se edita en la pestaña sh, o '' si no es una pestaña de edición. */
 function docDePestana_(sh) {
@@ -517,6 +519,8 @@ function montarPestana_(sh, num, lineas) {
   const l = {};
   COLS_PEST_.forEach((h, i) => { l[h] = String.fromCharCode(65 + i); });
   const fc = FC_PEST_, r = fc + 1, cab = colorCab_(HOJA.PRES), n = COLS_PEST_.length;
+  // Anchos fijos y antes que el contenido: ajustarlos a lo escrito (autoResize) los cambiaba uno a uno a la vista.
+  COLS_PEST_.forEach((h, i) => { if (ANCHOS_PEST_[h]) sh.setColumnWidth(i + 1, ANCHOS_PEST_[h]); });
   // IF(ROW()=cabecera): la fórmula vive en la cabecera, así borrar la primera línea no la borra.
   const arr = (h, f) => `=ARRAYFORMULA(IF(ROW(${l['Cantidad']}${fc}:${l['Cantidad']})=${fc},"${h}",${f}))`;
   const C = `${l['Cantidad']}${fc}:${l['Cantidad']}`, U = `${l['Precio cliente unitario']}${fc}:${l['Precio cliente unitario']}`, M = `${l['Mi precio']}${fc}:${l['Mi precio']}`;
@@ -542,8 +546,6 @@ function montarPestana_(sh, num, lineas) {
   sh.hideColumns(COLS_PEST_.indexOf('ID pieza') + 1, 1);
   sh.setFrozenRows(fc);
   sh.setTabColor(grupo_(HOJA.PRES).pestana);
-  sh.autoResizeColumns(1, n - 1);
-  COLS_PEST_.slice(0, n - 1).forEach((h, i) => { const min = Math.ceil(h.length * 8 + 24); if (sh.getColumnWidth(i + 1) < min) sh.setColumnWidth(i + 1, min); });
 }
 
 /** Líneas escritas en la pestaña (las filas con concepto, cantidad o precio). */

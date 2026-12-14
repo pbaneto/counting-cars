@@ -24,14 +24,25 @@ function alAbrir() {
   }, true);
 }
 
-/** Atajo Ctrl+Alt+Shift+1 (macro de appsscript.json): en la pestaña abierta, primera fila libre (en Matrícula si la tiene). */
+/**
+ * Atajo Ctrl+Alt+Shift+1 (macro de appsscript.json): primera fila libre de la pestaña abierta. En las de datos, la de
+ * la tabla (en Matrícula si la tiene); en la de edición de un presupuesto, en Concepto; en cualquier otra, la fila
+ * siguiente a la última con algo escrito, en la columna seleccionada.
+ */
 function irAFilaLibre() {
   ejecutar_('irAFilaLibre', () => {
     _ss = SpreadsheetApp.getActiveSpreadsheet();  // la abierta en pantalla: activar celdas de una abierta por ID no se ve
-    const nombre = _ss.getActiveSheet().getName(), esq = ESQUEMA[nombre];
-    if (!esq || !esq.entradas) { toast_(`«${nombre}» no tiene filas para rellenar.`); return; }
-    const t = leerTabla_(nombre), col = ['Matrícula'].concat(esq.cabeceras).find(h => esq.entradas.indexOf(h) >= 0 && t.map[h]);
-    t.sh.getRange(t.libre, t.map[col]).activate();
+    const sh = _ss.getActiveSheet(), esq = ESQUEMA[sh.getName()];
+    if (esq && esq.entradas) {
+      const t = leerTabla_(sh.getName()), col = ['Matrícula'].concat(esq.cabeceras).find(h => esq.entradas.indexOf(h) >= 0 && t.map[h]);
+      t.sh.getRange(t.libre, t.map[col]).activate();
+      return;
+    }
+    const vals = sh.getDataRange().getValues();
+    let ultima = vals.length;
+    while (ultima > 0 && vals[ultima - 1].every(v => v === '' || v == null)) ultima--;
+    const r = sh.getActiveRange(), col = docDePestana_(sh) ? 1 : (r ? r.getColumn() : 1);
+    sh.getRange(ultima + 1, col).activate();
   });
 }
 

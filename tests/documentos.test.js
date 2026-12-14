@@ -300,6 +300,9 @@ test('pestañas de edición: una por presupuesto, al lado de Presupuestos, sin b
   assert.deepEqual([4, 5, 6, 7].map(r => [t1.valor(r, 1), t1.valor(r, 3)]), [['GEAR 300 1L', 36.01], ['GEAR POWER 75W80 1L', 21.85], ['ARTICULACION', 170.74], ['Mano de obra', 0]]);
   assert.equal(t1.cell(3, 4).f, '=ARRAYFORMULA(IF(ROW(B3:B)=3,"Precio cliente",IF((B3:B="")+(C3:C=""),"",IFERROR(ROUND(B3:B*C3:C,2),""))))');
   assert.equal(t1.cell(2, 1).f, '=ROUND(SUM(D4:D),2)');
+  t1.getRange(5, 3).activate();
+  e.run('irAFilaLibre()');
+  assert.deepEqual(plano(t1.activa), [8, 1], 'atajo: primera línea libre, en Concepto');
   // Se editan los dos a la vez; reabrir uno no lo duplica ni pierde lo cambiado
   t1.put(4, 3, 40); t1.put(8, 1, 'Líquido de frenos'); t1.put(8, 2, 1); t1.put(8, 3, 12);
   t2.put(5, 3, 30);

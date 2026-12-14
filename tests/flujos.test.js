@@ -601,6 +601,12 @@ test('atajo: primera fila libre de la pestaña abierta, en Matrícula si la tien
   cli.activate();
   e.run('irAFilaLibre()');
   assert.deepEqual(plano(cli.activa), [tabla(e, 'Clientes').length + 2, 1]);
+  // Pestaña sin tabla: la fila siguiente a la última escrita, en la columna seleccionada
+  const otra = e.ss.insertSheet('Notas sueltas');
+  otra.put(1, 1, 'a'); otra.put(4, 3, 'b');
+  otra.getRange(2, 2).activate();
+  e.run('irAFilaLibre()');
+  assert.deepEqual(plano(otra.activa), [5, 2]);
 });
 
 test('escribir a mano en una columna automática vuelve a poner su fórmula y avisa', () => {
