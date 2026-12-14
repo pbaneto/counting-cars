@@ -10,6 +10,7 @@ function alAbrir() {
     .addItem('Guardar y cerrar presupuesto   (Ctrl+Alt+Shift+4)', 'generarPdf')
     .addItem('Emitir factura', 'emitirFactura')
     .addItem('Anular factura', 'anularFactura')
+    .addItem('Borrar presupuesto', 'borrarPresupuesto')
     .addToUi();
   // Si se ha subido una versión nueva del código, la hoja se pone al día al abrirla (si nadie más está trabajando).
   ejecutar_('alAbrir', () => {
@@ -97,6 +98,10 @@ function alCambiar(e) {
       if (e.source) _ss = e.source;
       conBloqueo_(20, () => {
         const tab = leerTabla_(nombre);
+        if (e.changeType === 'REMOVE_ROW' && (nombre === HOJA.PRES || nombre === HOJA.FACTS)) {
+          const cerradas = cerrarPestanasHuerfanas_();
+          if (cerradas.length) toast_(`Pestaña de ${cerradas.join(', ')} cerrada: su fila se ha borrado.`, '🗑 Presupuesto borrado', 8);
+        }
         if (e.changeType === 'REMOVE_ROW' && (nombre === HOJA.PIEZAS || nombre === HOJA.LINEAS)) actualizarInformeAbonos_(nombre === HOJA.PIEZAS ? tab : null);
       });
     }, true);

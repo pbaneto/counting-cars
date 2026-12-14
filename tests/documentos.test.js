@@ -335,7 +335,17 @@ test('pestañas de edición: una por presupuesto, al lado de Presupuestos, sin b
   // Dos presupuestos del mismo coche abiertos a la vez; emitir la factura guarda antes lo de su pestaña
   seleccionar('Presupuestos', 'Nº', p1);
   e.run('verLineasDocumento()');
+  // Si el trabajo ya tiene un presupuesto sin facturar, se pregunta: Sí lo abre, No crea otro
+  const cuantos = () => filas(e, 'Presupuestos').length, antes = cuantos();
+  e.log.respuestaAlert = 'YES';
+  porMenu('0FGJ-1');
+  assert.equal(cuantos(), antes, 'Sí: abre el que hay');
+  assert.equal(e.ss.getActiveSheet().getName(), 'Presupuesto 2500FGJ');
+  assert.match(e.log.alerts.pop()[1], new RegExp(`ya tiene el presupuesto ${p1}`));
+  e.log.respuestaAlert = 'NO';
   const p3 = porMenu('0FGJ-1');
+  delete e.log.respuestaAlert;
+  assert.equal(cuantos(), antes + 1, 'No: crea otro');
   assert.ok(nombres().includes('Presupuesto 2500FGJ') && nombres().includes(`Presupuesto 2500FGJ (${p3})`));
   e.ss.getSheetByName('Presupuesto 2500FGJ').put(7, 3, 50);
   e.ss.getSheetByName('Presupuesto 2500FGJ').getRange(4, 1).activate();
@@ -429,5 +439,59 @@ test('rapidez: guardar y cerrar, abrir, emitir, anular y crear leen todo antes d
   assert.equal(doc(e, num)['Estado'], 'Abierto');
   medir('nuevoPresupuesto()', () => e.ss.getSheetByName('Trabajos').getRange(e.run(`leerTabla_('Trabajos').filas.find(f => f.v['Nº trabajo'] === '6DEF-1').fila`), 1).activate());
   assert.match(filas(e, 'Registro').map(r => r['Mensaje']).join('\n'), /Factura anulada/, 'el registro se sigue escribiendo');
+  sinErrores(e);
+});
+
+test('borrar presupuesto: por el menú se va todo lo suyo y su nº no se repite; a mano, su pestaña se cierra sola y se puede volver a crear', () => {
+  const e = entorno(), nombres = () => e.ss.getSheets().map(s => s.name);
+  e.carpetas.PADRE.createFolder('Taller');
+  const seleccionar = (hoja, col, valor) => e.ss.getSheetByName(hoja).getRange(e.run(`leerTabla_('${hoja}').filas.find(f => f.v['${col}'] === '${valor}').fila`), 1).activate();
+  const porMenu = trabajo => { seleccionar('Trabajos', 'Nº trabajo', trabajo); e.run('nuevoPresupuesto()'); return filas(e, 'Presupuestos').pop()['Nº']; };
+  const lineas = num => filas(e, LD).filter(l => l['Nº documento'] === num);
+  const factura = () => e.run(`leerTabla_('Trabajos').filas.find(f => f.v['Nº trabajo'] === '0FGJ-1').v['Factura']`);
+
+  // Por el menú, con PDF: fila, líneas, pestaña y PDF fuera; la Factura del trabajo, vacía (no queda nada emitido)
+  const p1 = porMenu('0FGJ-1');
+  e.run('generarPdf()');
+  const pdf = Object.values(e.archivos).find(a => a.nombre && a.nombre.startsWith(p1));
+  assert.ok(factura() > 0);
+  e.run(`verLineasDocumento()`);
+  seleccionar('Presupuestos', 'Nº', p1);
+  e.run('borrarPresupuesto()');
+  assert.equal(filas(e, 'Presupuestos').length, 0);
+  assert.equal(lineas(p1).length, 0);
+  assert.ok(!nombres().includes('Presupuesto 2500FGJ'));
+  assert.ok(pdf.papelera);
+  assert.equal(factura(), '');
+  assert.equal(e.ss.getActiveSheet().getName(), 'Presupuestos');
+
+  // Se vuelve a crear desde el trabajo: sin preguntar (ya no hay ninguno abierto), a la primera y con otro nº
+  const p2 = porMenu('0FGJ-1');
+  assert.notEqual(p2, p1);
+  assert.equal(e.ss.getActiveSheet().getName(), 'Presupuesto 2500FGJ');
+  assert.ok(lineas(p2).length > 0);
+
+  // Borrando la fila a mano con su pestaña abierta: alCambiar cierra la pestaña; sus líneas se quedan (por si se deshace)
+  const pres = e.ss.getSheetByName('Presupuestos');
+  pres.deleteRow(e.run(`leerTabla_('Presupuestos').filas.find(f => f.v['Nº'] === '${p2}').fila`));
+  pres.activate();
+  e.run(`alCambiar({ changeType: 'REMOVE_ROW', source: SpreadsheetApp.getActiveSpreadsheet() })`);
+  assert.ok(!nombres().includes('Presupuesto 2500FGJ'));
+  assert.ok(lineas(p2).length > 0);
+  const p3 = porMenu('0FGJ-1');
+  assert.ok(![p1, p2].includes(p3));
+  assert.equal(e.ss.getActiveSheet().getName(), 'Presupuesto 2500FGJ');
+
+  // Sin alCambiar (trigger que no llegó): «Guardar y cerrar» en la pestaña de uno borrado la cierra y avisa, sin error
+  pres.deleteRow(e.run(`leerTabla_('Presupuestos').filas.find(f => f.v['Nº'] === '${p3}').fila`));
+  e.ss.getSheetByName('Presupuesto 2500FGJ').getRange(4, 1).activate();
+  e.run('generarPdf()');
+  assert.ok(!nombres().includes('Presupuesto 2500FGJ'));
+  assert.match(e.log.alerts.pop()[1], /ya no existe/);
+
+  // Uno facturado no se borra
+  const p4 = porMenu('0FGJ-1');
+  e.run(`emitirFactura_('${p4}')`);
+  assert.throws(() => e.run(`borrarPresupuesto_('${p4}')`), /anula antes la factura/);
   sinErrores(e);
 });

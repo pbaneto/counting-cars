@@ -13,6 +13,9 @@
  *  - Anular factura (emitida por error, sin entregar al cliente): la fila se queda con Estado "Anulada" y su nº no se
  *    reutiliza; el PDF va a la papelera (n8n lo quita entonces de Box, si sigue en PENDIENTES) y el presupuesto vuelve
  *    a estar Abierto con las líneas de la factura (si ya no existe, se crea otro con ellas).
+ *  - Borrar presupuesto (menú, sin facturar): quita su fila, sus líneas, su pestaña y su PDF, y la columna Factura del
+ *    trabajo vuelve a lo último que quede emitido. Si se borra la fila a mano, su pestaña se cierra sola (alCambiar) y
+ *    sus líneas se quedan en «Líneas documento» (por si se deshace). Un nº de presupuesto no se vuelve a dar nunca.
  * Nada de esto toca Albaranes, Piezas ni Abonos; de Trabajos sólo la columna Factura, al emitir y al anular.
  */
 
@@ -39,7 +42,14 @@ function nuevoPresupuesto() {
       trabajo = r.toUpperCase();
     }
     if (!pedirClienteSiFalta_(trabajo)) return;
-    const num = conHojaAlDia_(20, () => { const d = crearDocPresupuesto_(trabajo); abrirPestana_(d.v['Nº'], d); return d.v['Nº']; });
+    const abierto = conHojaAlDia_(20, () => presupuestosAbiertos_(trabajo).pop());
+    if (abierto) {
+      const ui = SpreadsheetApp.getUi();
+      const b = ui.alert('Nuevo presupuesto', `El trabajo ${trabajo} ya tiene el presupuesto ${abierto} sin facturar.\n\nSí: abrir ${abierto}\nNo: crear otro presupuesto`, ui.ButtonSet.YES_NO_CANCEL);
+      if (b === ui.Button.YES) { conHojaAlDia_(30, () => { cerrarPestanasHuerfanas_(); abrirPestana_(abierto, sincronizarPresupuesto_(abierto)); }); return; }
+      if (b !== ui.Button.NO) return;
+    }
+    const num = conHojaAlDia_(20, () => { cerrarPestanasHuerfanas_(); const d = crearDocPresupuesto_(trabajo); abrirPestana_(d.v['Nº'], d); return d.v['Nº']; });
     toast_(`${num} creado: estas son sus líneas. Cambia el «Precio cliente unitario» (sin IVA) o añade líneas en las filas vacías de abajo, y al terminar usa Counting Cars → Guardar y cerrar presupuesto (Ctrl+Alt+Shift+4).`,
       '📝 Presupuesto', 15);
   });
@@ -52,6 +62,7 @@ function verLineasDocumento() {
     const num = documentoSeleccionado_();
     if (!num) return;
     conHojaAlDia_(30, () => {
+      if (cerrarPestanasHuerfanas_().indexOf(num) >= 0) throw new Error(`${num} ya no existe (se ha borrado su fila): su pestaña se ha cerrado.`);
       const sh = pestanaDe_(num);
       if (sh) { sh.activate(); return; }
       abrirPestana_(num, sincronizarPresupuesto_(num));
@@ -70,10 +81,16 @@ function generarPdf() {
     if (!num) return;
     const pestana = pestanaDe_(num);
     const r = conHojaAlDia_(30, () => {
+      if (cerrarPestanasHuerfanas_().indexOf(num) >= 0) return { borrado: true };
       const d = leerDocumento_(num), nuevas = pestana ? lineasDePestana_(pestana) : null;
       if (editable_(d)) return generarPdfDocumento_(num, d, nuevas);
       return { cerrada: true, cambios: !!nuevas && clavesLineas_(nuevas) !== clavesLineas_(d.lineas), pos: { hoja: d.docs.nombre, fila: d.fila } };
     });
+    if (r.borrado) {
+      irADocumento_('', { hoja: HOJA.PRES, fila: filaCab_(HOJA.PRES) + 1 });
+      avisar_(`${num} ya no existe (se ha borrado su fila en «${HOJA.PRES}»): su pestaña se ha cerrado sin guardar.`, 'Presupuesto borrado');
+      return;
+    }
     cerrarPestana_(num, pestana);
     irADocumento_(num, r.pos);
     if (r.cerrada) {
@@ -207,10 +224,24 @@ function crearDocPresupuesto_(trabajo) {
   return { docs, fila, v, esFact: false, tabL, lineas };
 }
 
-/** Nº del presupuesto nuevo. También cuenta los nº que sólo quedan en «Líneas documento» (fila del presupuesto borrada a mano): si no, heredaría sus líneas. */
+const PROP_ULTIMO_PRES_ = 'ULTIMO_PRESUPUESTO';
+
+/**
+ * Nº del presupuesto nuevo: nunca uno que ya se haya dado, aunque se haya borrado (su PDF puede seguir por ahí). Cuenta
+ * los de Presupuestos, los que sólo quedan en «Líneas documento» (fila borrada a mano: si no, heredaría sus líneas) y el
+ * último dado, que se guarda en las propiedades del script.
+ */
 function siguientePresupuesto_(docs, hoy, tabL) {
-  const usados = docs.filas.map(f => f.v['Nº']).concat(tabL.filas.map(f => f.v['Nº documento']));
-  return siguienteNumeroDoc(cfg_('SERIE_PRESUPUESTOS') || 'P', hoy.slice(0, 4), usados);
+  const props = PropertiesService.getScriptProperties();
+  const usados = docs.filas.map(f => f.v['Nº']).concat(tabL.filas.map(f => f.v['Nº documento']), [props.getProperty(PROP_ULTIMO_PRES_)]);
+  const num = siguienteNumeroDoc(cfg_('SERIE_PRESUPUESTOS') || 'P', hoy.slice(0, 4), usados);
+  props.setProperty(PROP_ULTIMO_PRES_, num);
+  return num;
+}
+
+/** Presupuestos sin facturar del trabajo, en el orden de la hoja. */
+function presupuestosAbiertos_(trabajo) {
+  return leerTabla_(HOJA.PRES).filas.filter(f => mismoTrabajo_(f.v['Nº trabajo'], trabajo) && f.v['Estado'] !== FACTURADO).map(f => String(f.v['Nº']).trim());
 }
 
 /**
@@ -516,6 +547,69 @@ function anularFactura_(num) {
   const aviso = ponerTotalEnTrabajo_(v['Nº trabajo'], num, total, tabT);
   log_('INFO', 'anularFactura', num, `Factura anulada; ${presupuesto} ${nuevo ? 'creado' : 'vuelve a estar abierto'} con sus ${lineas.length} líneas`);
   return { presupuesto, nuevo, aviso, pos: { hoja: HOJA.PRES, fila: p ? p.fila : pres.filas[pres.filas.length - 1].fila } };
+}
+
+// ---------------------------------------------------------------- Borrar presupuesto
+
+/** Menú: borra el presupuesto seleccionado (sin facturar) con todo lo suyo. */
+function borrarPresupuesto() {
+  ejecutar_('borrarPresupuesto', () => {
+    _ss = SpreadsheetApp.getActiveSpreadsheet();
+    const num = documentoSeleccionado_();
+    if (!num) return;
+    const ui = SpreadsheetApp.getUi();
+    if (ui.alert('Borrar presupuesto', `¿Borrar el presupuesto ${num}? Se quitan su fila, sus líneas y su pestaña, y su PDF va a la papelera. Su nº no se vuelve a usar.`, ui.ButtonSet.OK_CANCEL) !== ui.Button.OK) return;
+    const pestana = pestanaDe_(num);
+    const r = conHojaAlDia_(30, () => borrarPresupuesto_(num));
+    cerrarPestana_(num, pestana);
+    irADocumento_('', { hoja: HOJA.PRES, fila: Math.max(r.fila - 1, filaCab_(HOJA.PRES) + 1) });
+    toast_(`Presupuesto ${num} borrado.${r.aviso ? ' ' + r.aviso : ''}`, '🗑 Presupuesto', 8);
+  });
+}
+
+/**
+ * Borra un presupuesto sin facturar: su fila, sus líneas y su PDF. Si la columna Factura de su trabajo tenía su total,
+ * pasa a lo último que quede emitido de ese trabajo (factura no anulada o, si no hay, presupuesto con PDF), o se vacía.
+ * Lee todo antes de escribir. Devuelve {fila (la que tenía), aviso}.
+ */
+function borrarPresupuesto_(num) {
+  const d = leerDocumento_(num), v = d.v;
+  if (d.esFact) throw new Error(`${num} es una factura: una factura no se borra. Si no ha llegado al cliente, anúlala.`);
+  if (!editable_(d)) throw new Error(`${num} ya está facturado${v['Factura'] ? ' en ' + v['Factura'] : ''}: para borrarlo, anula antes la factura.`);
+  const trabajo = String(v['Nº trabajo'] || '').trim(), tabT = leerTabla_(HOJA.TRAB), facts = leerTabla_(HOJA.FACTS);
+  const ft = trabajo ? tabT.filas.find(f => mismoTrabajo_(f.v['Nº trabajo'], trabajo)) : null;
+  const total = totalesDocumento(d.lineas, cfgNum_('IVA')).total, conPdf = !!String(v['Enlace PDF'] || '').trim();
+  let factura = null;
+  if (ft && conPdf && ft.v['Factura'] === total) {
+    const deTrabajo = (t, ok) => t.filas.filter(f => f.fila !== (t === d.docs ? d.fila : -1) && mismoTrabajo_(f.v['Nº trabajo'], trabajo) && ok(f.v));
+    const ultimo = deTrabajo(facts, x => x['Estado'] !== ANULADA && String(x['Enlace PDF'] || '').trim()).pop() ||
+      deTrabajo(d.docs, x => String(x['Enlace PDF'] || '').trim()).pop();
+    factura = ultimo ? ultimo.v['Total'] : '';
+  }
+  prepararEscritura_([d.docs, d.tabL, tabT]);
+  const id = idDeEnlace_(v['Enlace PDF']);
+  if (id) { try { DriveApp.getFileById(id).setTrashed(true); } catch (e) { log_('AVISO', 'borrarPresupuesto', num, `No se ha podido mandar el PDF a la papelera: ${e.message}`); } }
+  if (factura !== null) ponerTotalEnTrabajo_(trabajo, num, factura, tabT);
+  borrarFilas_(d.tabL.sh, d.lineas.map(l => l.fila));
+  borrarFilas_(d.docs.sh, [d.fila]);
+  log_('INFO', 'borrarPresupuesto', num, `Presupuesto borrado (trabajo ${trabajo || '—'}, ${d.lineas.length} líneas${id ? ', PDF a la papelera' : ''})`);
+  return { fila: d.fila, aviso: trabajo && !ft ? `El trabajo ${trabajo} ya no existía.` : '' };
+}
+
+/**
+ * Cierra las pestañas de edición de documentos que ya no existen (su fila se ha borrado a mano). Sus líneas se quedan en
+ * «Líneas documento»: si se deshace el borrado, el presupuesto vuelve entero. Devuelve los nº de las que ha cerrado.
+ */
+function cerrarPestanasHuerfanas_() {
+  const abiertas = ss_().getSheets().map(sh => ({ sh, num: docDePestana_(sh) })).filter(x => x.num);
+  if (!abiertas.length) return [];
+  const existen = new Set([HOJA.PRES, HOJA.FACTS].flatMap(h => leerTabla_(h).filas.map(f => String(f.v['Nº']).trim())));
+  const huerfanas = abiertas.filter(x => !existen.has(x.num));
+  huerfanas.forEach(x => {
+    cerrarPestana_(x.num, x.sh);
+    log_('INFO', 'cerrarPestanasHuerfanas', x.num, `Pestaña «${x.sh.getName()}» cerrada: el documento ya no existe`);
+  });
+  return huerfanas.map(x => x.num);
 }
 
 // ---------------------------------------------------------------- Trabajos que cambian de nº o se borran

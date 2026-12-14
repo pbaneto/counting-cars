@@ -5,7 +5,10 @@ let _ss = null, _cfg = null, _letras = {}, _pyc = null, _filaCab = {}, _filtros 
 function ss_() {
   if (_ss) return _ss;
   const id = PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID');
-  _ss = id ? SpreadsheetApp.openById(id) : SpreadsheetApp.getActiveSpreadsheet();
+  // Siempre la abierta en pantalla si es la misma hoja: las pestañas creadas o activadas y los toasts de una abierta por ID
+  // no se ven hasta recargar la página (dic 2026: el presupuesto nuevo no aparecía tras subir una versión).
+  const activa = SpreadsheetApp.getActiveSpreadsheet();
+  _ss = activa && (!id || activa.getId() === id) ? activa : id ? SpreadsheetApp.openById(id) : null;
   if (!_ss) throw new Error('No encuentro la hoja de cálculo. Ejecuta "setup" una vez desde la hoja o guarda SPREADSHEET_ID en las propiedades del script.');
   return _ss;
 }
