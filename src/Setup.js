@@ -153,7 +153,7 @@ function prepararTablas_(crono) {
   TABLAS.forEach(nombre => { const o = {}; ESQUEMA[nombre].cabeceras.forEach((h, i) => { o[h] = colLetra_(i + 1); }); _letras[nombre] = o; });
   paso('cabeceras');
   // Si se ha escrito alguna cabecera (pestaña recién creada), lo leído ya no vale: escribirFormulas_ vuelve a leer.
-  ['Albaranes', 'Trabajos', 'Piezas', 'Líneas RM', 'Clientes', 'Líneas documento'].forEach(nombre => { escribirFormulas_(nombre, cabNuevas ? null : leido[nombre]); paso(`fórmulas ${nombre}`); });
+  ['Albaranes', 'Trabajos', 'Piezas', 'Líneas RM', 'Clientes', 'Presupuestos', 'Líneas documento'].forEach(nombre => { escribirFormulas_(nombre, cabNuevas ? null : leido[nombre]); paso(`fórmulas ${nombre}`); });
   [['Albaranes', formatoAlbaranes_], ['Trabajos', formatoTrabajos_], ['Piezas', formatoPiezas_], ['Coches', formatoCoches_], ['Clientes', formatoClientes_], ['Presupuestos', formatoPresupuestos_], ['Facturas', formatoFacturasTaller_],
     ['Líneas documento', formatoLineasDoc_],
     ['Facturas RM', formatoFacturas_], ['Líneas RM', formatoLineas_], ['Registro', formatoRegistro_]].forEach(([nombre, fn]) => { fn(); paso(`formato ${nombre}`); });
@@ -498,6 +498,8 @@ function formatoPresupuestos_() {
   colFmt_(sh, 'Cliente', n, { ancho: 170 });
   colFmt_(sh, 'Matrícula', n, { ancho: 95 });
   colFmt_(sh, 'Nº trabajo', n, { ancho: 90 });
+  colFmt_(sh, 'Mes trabajo', n, { gris: true, ancho: 95 });
+  sh.getRange(2, colDe_(sh, 'Mes trabajo'), n, 1).setHorizontalAlignment('center');
   colFmt_(sh, 'Base imponible', n, { fmt: FMT.euro, gris: true, ancho: 110 });
   colFmt_(sh, 'IVA', n, { fmt: FMT.euro, gris: true, ancho: 90 });
   colFmt_(sh, 'Total', n, { fmt: FMT.euro, gris: true, ancho: 100 });
@@ -508,6 +510,8 @@ function formatoPresupuestos_() {
   colFmt_(sh, 'Avisos', n, { ancho: 300 });
   colFmt_(sh, 'Notas', n, { fmt: FMT.texto, ancho: 300 });
   ocultarColumnas_(sh);
+  // Filtro para ver, p. ej., los presupuestos de los trabajos de un mes (sólo si no hay: no se pisa el que haya puesto).
+  if (!sh.getFilter()) sh.getRange(1, 1, sh.getMaxRows(), ESQUEMA[HOJA.PRES].cabeceras.length).createFilter();
   // La columna de Nº trabajo en Trabajos, buscando su cabecera (puede no estar en la fila de siempre).
   const E = `${l['Estado']}2:${l['Estado']}${n + 1}`, t = colLetra_(leerTabla_(HOJA.TRAB).map['Nº trabajo']);
   ponerReglas_(sh, [

@@ -82,6 +82,13 @@ const FORMULAS = {
     },
   },
 
+  'Presupuestos': {
+    'Mes trabajo': r => {
+      const p = letras_(HOJA.PRES), t = letras_(HOJA.TRAB), E = `${p['Nº trabajo']}${r}`;
+      return `=IF(${E}="","",IFERROR(INDEX(Trabajos!$${t['Mes']}:$${t['Mes']},MATCH(${E},Trabajos!$${t['Nº trabajo']}:$${t['Nº trabajo']},0)),""))`;
+    },
+  },
+
   'Clientes': {
     'Coches': r => { const k = letras_(HOJA.CLIENTES), c = letras_(HOJA.COCHES); return `=IF(${k['Nombre']}${r}="","",COUNTIF(Coches!$${c['Cliente']}:$${c['Cliente']},${k['Nombre']}${r}))`; },
   },

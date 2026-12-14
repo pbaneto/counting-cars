@@ -13,7 +13,7 @@ const TZ = 'Europe/Madrid';
  *  - MENOR: sólo diseño (formato, colores, fórmulas, paneles): la hoja lo reaplica sola.
  *  - PARCHE: arreglo de código que no toca la hoja.
  */
-const VERSION = '29.3.0';
+const VERSION = '30.0.0';
 
 const HOJA = {
   ALB: 'Albaranes', TRAB: 'Trabajos', PIEZAS: 'Piezas', ABONOS: 'Abonos', CUADRE: 'Cuadre RM', COCHES: 'Coches', RESUMEN: 'Resumen',
@@ -72,9 +72,10 @@ const ESQUEMA = {
     // IDs incluidos (oculta): las piezas y albaranes que ya se han puesto alguna vez en sus líneas. Al reabrirlo sólo se
     // añade lo que no está ahí: una línea borrada a mano no vuelve.
     // Notas: texto libre a mano; si tiene algo, sale en el PDF debajo de los totales.
-    cabeceras: ['Nº', 'Fecha', 'Cliente', 'Matrícula', 'Nº trabajo', 'Base imponible', 'IVA', 'Total', 'Estado', 'Ver PDF',
+    // Mes trabajo: el Mes de su trabajo en Trabajos (fórmula); un presupuesto de diciembre puede ser de un trabajo de noviembre.
+    cabeceras: ['Nº', 'Fecha', 'Cliente', 'Matrícula', 'Nº trabajo', 'Mes trabajo', 'Base imponible', 'IVA', 'Total', 'Estado', 'Ver PDF',
       'Factura', 'Avisos', 'Notas', 'Enlace PDF', 'IDs incluidos'],
-    visibles: 13,
+    visibles: 14,
     entradas: ['Nº', 'Fecha', 'Cliente', 'Matrícula', 'Nº trabajo', 'Estado', 'Ver PDF', 'Factura', 'Avisos', 'Notas', 'Enlace PDF', 'IDs incluidos'],
     filasFormato: 0,
   },

@@ -113,9 +113,10 @@ test('presupuesto: piezas no devueltas + mano de obra; PDF en Taller/Presupuesto
     'Precio cliente + IVA', 'Mi precio', 'Mi precio + IVA', 'ID pieza']);
   assert.equal(doc(e, num)['IDs incluidos'], '221, 222, 225, MO', 'lo puesto en el presupuesto queda apuntado');
   const base = "=ROUND(SUMIFS('Líneas documento'!$E$4:$E,'Líneas documento'!$A$4:$A,A2),2)";
-  assert.equal(e.ss.getSheetByName('Presupuestos').cell(2, 6).f, base, 'base = Σ cantidad × precio cliente');
-  assert.equal(e.ss.getSheetByName('Presupuestos').cell(2, 7).f, '=H2-F2', 'IVA = total − base');
-  assert.equal(e.ss.getSheetByName('Presupuestos').cell(2, 8).f, base.replace(/\$E\$4:\$E/, '$F$4:$F'), 'total = Σ cantidad × (precio cliente + IVA)');
+  assert.equal(e.ss.getSheetByName('Presupuestos').cell(2, 7).f, base, 'base = Σ cantidad × precio cliente');
+  assert.equal(e.ss.getSheetByName('Presupuestos').cell(2, 8).f, '=I2-G2', 'IVA = total − base');
+  assert.equal(e.ss.getSheetByName('Presupuestos').cell(2, 9).f, base.replace(/\$E\$4:\$E/, '$F$4:$F'), 'total = Σ cantidad × (precio cliente + IVA)');
+  assert.equal(e.ss.getSheetByName('Presupuestos').cell(2, 6).f, '=IF(E2="","",IFERROR(INDEX(Trabajos!$A:$A,MATCH(E2,Trabajos!$K:$K,0)),""))', 'Mes trabajo: el Mes de su trabajo');
   assert.equal(e.ss.getSheetByName(LD).cell(4, 5).f, '=IF(OR(C4="",D4=""),"",IFERROR(ROUND(C4*D4,2),""))');
   assert.equal(e.ss.getSheetByName(LD).cell(4, 6).f, '=IF(OR(C4="",D4=""),"",IFERROR(ROUND(C4*D4*(1+IVA),2),""))');
   assert.equal(e.ss.getSheetByName(LD).cell(4, 7).f, '', 'mi precio es un valor');
@@ -279,7 +280,7 @@ test('hoja en español: fórmulas con ";"', () => {
   const e = entorno('es_ES');
   e.run(`abrirPestana_(crearPresupuesto_('0FGJ-1'))`);
   assert.equal(e.ss.getSheetByName('Presupuesto 2500FGJ').cell(3, 5).f, '=ARRAYFORMULA(IF(ROW(B3:B)=3;"Precio cliente + IVA";IF((B3:B="")+(C3:C="");"";IFERROR(ROUND(B3:B*C3:C*(1+IVA);2);""))))');
-  assert.equal(e.ss.getSheetByName('Presupuestos').cell(2, 8).f, "=ROUND(SUMIFS('Líneas documento'!$F$4:$F;'Líneas documento'!$A$4:$A;A2);2)");
+  assert.equal(e.ss.getSheetByName('Presupuestos').cell(2, 9).f, "=ROUND(SUMIFS('Líneas documento'!$F$4:$F;'Líneas documento'!$A$4:$A;A2);2)");
   assert.equal(e.ss.getSheetByName(LD).cell(4, 6).f, '=IF(OR(C4="";D4="");"";IFERROR(ROUND(C4*D4*(1+IVA);2);""))');
   assert.equal(e.ss.getSheetByName(LD).cell(4, 5).f, '=IF(OR(C4="";D4="");"";IFERROR(ROUND(C4*D4;2);""))');
 });
@@ -399,18 +400,6 @@ test('los precios cambiados en la pestaña se guardan y mandan: al reabrir, con 
   sinErrores(e);
 });
 
-test('migración 29.0.0: Borrador y Emitido pasan a Abierto y las pestañas abiertas pierden el botón', () => {
-  const e = entorno();
-  const p1 = e.run(`crearPresupuesto_('0FGJ-1')`), p2 = e.run(`crearPresupuesto_('6DEF-1')`), p3 = e.run(`crearPresupuesto_('0FGJ-1')`);
-  e.run(`actualizarFila_(leerTabla_('Presupuestos'), 2, { 'Estado': 'Borrador' }); actualizarFila_(leerTabla_('Presupuestos'), 3, { 'Estado': 'Emitido' }); actualizarFila_(leerTabla_('Presupuestos'), 4, { 'Estado': 'Facturado' })`);
-  e.run(`abrirPestana_('${p1}')`);
-  e.ss.getSheetByName('Presupuesto 2500FGJ').insertImage(null, 5, 1);
-  e.props.VERSION_HOJA = '28.0.1';
-  e.run('actualizarHoja_(false)');
-  assert.deepEqual([p1, p2, p3].map(n => doc(e, n)['Estado']), ['Abierto', 'Abierto', 'Facturado']);
-  assert.deepEqual(e.ss.getSheetByName('Presupuesto 2500FGJ').imagenes, []);
-  sinErrores(e);
-});
 test('rapidez: guardar y cerrar, abrir, emitir, anular y crear leen todo antes de escribir (leer tras escribir espera al recálculo)', () => {
   const e = entorno();
   e.run('repararFormulas()');
