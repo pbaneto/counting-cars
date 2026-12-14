@@ -324,7 +324,7 @@ function regla_(sh, a1, formula, color) {
   else {
     if (color.fondo) b.setBackground(color.fondo);
     if (color.texto) b.setFontColor(color.texto);
-    if (color.fondo) b.setBold(true);
+    if (color.negrita) b.setBold(true);
   }
   return { formula: f, regla: b.setRanges([sh.getRange(a1)]).build() };
 }
@@ -508,14 +508,15 @@ function formatoPresupuestos_() {
   colFmt_(sh, 'Avisos', n, { ancho: 300 });
   colFmt_(sh, 'Notas', n, { fmt: FMT.texto, ancho: 300 });
   ocultarColumnas_(sh);
-  const E = `${l['Estado']}2:${l['Estado']}${n + 1}`, t = letras_(HOJA.TRAB)['Nº trabajo'];
+  // La columna de Nº trabajo en Trabajos, buscando su cabecera (puede no estar en la fila de siempre).
+  const E = `${l['Estado']}2:${l['Estado']}${n + 1}`, t = colLetra_(leerTabla_(HOJA.TRAB).map['Nº trabajo']);
   ponerReglas_(sh, [
     regla_(sh, `${l['Avisos']}2:${l['Avisos']}${n + 1}`, `=LEFT($${l['Avisos']}2,1)="⚠"`, COLORES.aviso),
     regla_(sh, E, `=$${l['Estado']}2="${FACTURADO}"`, ESTILO_ESTADO.hecho),
     regla_(sh, E, `=$${l['Estado']}2="${ABIERTO}"`, ESTILO_ESTADO.pendiente),
-    // Su trabajo ya no está en Trabajos (borrado a mano): la fila en gris, como una factura anulada. Una regla de formato
-    // no puede nombrar otra pestaña si no es con INDIRECT.
-    regla_(sh, `A2:${l['IDs incluidos']}${n + 1}`, `=AND($${l['Nº trabajo']}2<>"",COUNTIF(INDIRECT("${HOJA.TRAB}!${t}:${t}"),$${l['Nº trabajo']}2)=0)`, ESTILO_ESTADO.apagado),
+    // Su trabajo ya no está en Trabajos: la fila en gris, como una factura anulada (menos el Estado). Una regla de
+    // formato no puede nombrar otra pestaña si no es con INDIRECT.
+    regla_(sh, `A2:${l['IDs incluidos']}${n + 1}`, `=AND(TRIM($${l['Nº trabajo']}2)<>"",COUNTIF(INDIRECT("'${HOJA.TRAB}'!${t}:${t}"),TRIM($${l['Nº trabajo']}2))=0)`, ESTILO_ESTADO.apagado),
   ]);
 }
 
