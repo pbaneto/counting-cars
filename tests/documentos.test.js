@@ -495,3 +495,19 @@ test('borrar presupuesto: por el menú se va todo lo suyo y su nº no se repite;
   assert.throws(() => e.run(`borrarPresupuesto_('${p4}')`), /anula antes la factura/);
   sinErrores(e);
 });
+
+test('presupuesto: el cliente es el de su coche y la matrícula la de su trabajo (no se cambian a mano)', () => {
+  const e = entorno(), sh = e.ss.getSheetByName('Presupuestos');
+  const num = e.run(`crearPresupuesto_('0FGJ-1')`);
+  const C = h => e.run(`leerTabla_('Presupuestos').map[${JSON.stringify(h)}]`);
+  assert.equal(sh.cell(2, C('Cliente')).f, '=IF(D2="","",IFERROR(VLOOKUP(D2,Coches!$A:$C,2,FALSE),""))', 'Cliente: fórmula sobre Coches');
+  sh.put(2, C('Cliente'), 'Otro');
+  e.ctx.__r = sh.getRange(2, C('Cliente')); e.run('alEditar({ range: __r })');
+  assert.ok(sh.cell(2, C('Cliente')).f.startsWith('=IF(D2'), 'escribir encima vuelve a poner la fórmula');
+  sh.put(2, C('Matrícula'), '5678DEF');
+  e.ctx.__r = sh.getRange(2, C('Matrícula')); e.run('alEditar({ range: __r })');
+  assert.equal(doc(e, num)['Matrícula'], '2500FGJ', 'vuelve la de su trabajo');
+  const cliente = e.run(`leerTabla_('Coches').filas.find(f => f.v['Matrícula'] === '2500FGJ').v['Cliente']`);
+  assert.equal(e.run(`leerDocumento_('${num}').v['Cliente']`), cliente, 'el código lee el cliente del coche');
+  sinErrores(e);
+});

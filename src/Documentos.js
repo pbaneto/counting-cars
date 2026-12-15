@@ -207,8 +207,7 @@ function crearDocPresupuesto_(trabajo) {
   trabajo = String(ft.v['Nº trabajo']).trim();
   const matricula = normPlate(ft.v['Matrícula']);
   if (!matricula) throw new Error(`El trabajo ${trabajo} no tiene matrícula.`);
-  const coche = leerTabla_(HOJA.COCHES).filas.find(f => normPlate(f.v['Matrícula']) === matricula);
-  const cliente = coche ? String(coche.v['Cliente'] || '').trim() : '';
+  const cliente = clienteDeCoche_(matricula);
   if (!cliente) throw new Error(`La matrícula ${matricula} no tiene cliente en la pestaña Coches. Rellénalo allí y vuelve a intentarlo.`);
   sincronizarClientes_();
 
@@ -218,7 +217,8 @@ function crearDocPresupuesto_(trabajo) {
   prepararEscritura_([docs, tabL]);
   const fila = docs.libre, v = { 'Nº': num, 'Fecha': aFecha_(hoy), 'Cliente': cliente, 'Matrícula': matricula,
     'Nº trabajo': trabajo, 'Estado': ABIERTO, 'IDs incluidos': textoDeIds(lineas.map(l => l.id)) };
-  agregarFilas_(docs, [Object.assign({}, v, formulasTotales_(fila))]);
+  agregarFilas_(docs, [Object.assign({}, v, formulasTotales_(fila), { 'Cliente': undefined })]);  // Cliente: su fórmula (el del coche)
+  docs.filas[docs.filas.length - 1].v['Cliente'] = cliente;
   escribirLineas_(num, lineas, tabL);
   log_('INFO', 'crearPresupuesto', num, `Presupuesto de ${cliente} (${matricula}, trabajo ${trabajo}) con ${lineas.length} líneas`);
   return { docs, fila, v, esFact: false, tabL, lineas };
@@ -326,7 +326,15 @@ function leerDocumento_(num) {
   const lineas = tabL.filas.filter(x => String(x.v['Nº documento']).trim() === clave).map(x => ({ fila: x.fila,
     concepto: x.v['Concepto'], cantidad: x.v['Cantidad'], miPrecio: x.v['Mi precio'], precioCliente: x.v['Precio cliente unitario'],
     id: x.v['ID pieza'] }));
-  return { docs, fila: f.fila, v: f.v, esFact: docs.nombre === HOJA.FACTS, tabL, lineas };
+  const esFact = docs.nombre === HOJA.FACTS;
+  // El cliente de un presupuesto es el de su coche (la celda es una fórmula: se lee de Coches para no esperar a recalcular).
+  if (!esFact) f.v['Cliente'] = clienteDeCoche_(f.v['Matrícula']);
+  return { docs, fila: f.fila, v: f.v, esFact, tabL, lineas };
+}
+
+function clienteDeCoche_(matricula) {
+  const plate = normPlate(matricula), coche = plate ? leerTabla_(HOJA.COCHES).filas.find(f => normPlate(f.v['Matrícula']) === plate) : null;
+  return coche ? String(coche.v['Cliente'] || '').trim() : '';
 }
 
 function datosTaller_() {
@@ -540,7 +548,7 @@ function anularFactura_(num) {
   } else {
     const hoy = hoyISO_();
     presupuesto = siguientePresupuesto_(pres, hoy, d.tabL);
-    agregarFilas_(pres, [Object.assign({ 'Nº': presupuesto, 'Fecha': aFecha_(hoy), 'Cliente': v['Cliente'], 'Matrícula': v['Matrícula'],
+    agregarFilas_(pres, [Object.assign({ 'Nº': presupuesto, 'Fecha': aFecha_(hoy), 'Matrícula': v['Matrícula'],
       'Nº trabajo': v['Nº trabajo'], 'Estado': ABIERTO, 'IDs incluidos': textoDeIds(lineas.map(l => l.id)) }, formulasTotales_(pres.libre))]);
     escribirLineas_(presupuesto, lineas, d.tabL);
   }
@@ -620,21 +628,16 @@ function documentosDeTrabajo_(trabajo) {
 
 /**
  * Un trabajo ha cambiado de nº o de matrícula, o se ha borrado y sus albaranes han pasado a otro: sus presupuestos y
- * facturas pasan a numNuevo. Los presupuestos sin facturar cambian también de matrícula y de cliente (el de ese coche
- * en Coches, si lo tiene); de una factura emitida sólo cambia el nº de trabajo (su PDF y sus datos no se tocan).
+ * facturas pasan a numNuevo. Los presupuestos sin facturar cambian también de matrícula (su cliente lo pone la fórmula);
+ * de una factura emitida sólo cambia el nº de trabajo (su PDF y sus datos no se tocan).
  */
 function moverDocumentosDeTrabajo_(numViejo, numNuevo, plate) {
   if (!String(numViejo || '').trim() || !String(numNuevo || '').trim()) return;
-  const coche = plate ? leerTabla_(HOJA.COCHES).filas.find(f => normPlate(f.v['Matrícula']) === plate) : null;
-  const cliente = coche ? String(coche.v['Cliente'] || '').trim() : '';
   [HOJA.PRES, HOJA.FACTS].forEach(h => {
     const t = leerTabla_(h);
     t.filas.filter(f => mismoTrabajo_(f.v['Nº trabajo'], numViejo)).forEach(f => {
       const cambios = { 'Nº trabajo': numNuevo };
-      if (h === HOJA.PRES && f.v['Estado'] !== FACTURADO && plate) {
-        cambios['Matrícula'] = plate;
-        if (cliente) cambios['Cliente'] = cliente;
-      }
+      if (h === HOJA.PRES && f.v['Estado'] !== FACTURADO && plate) cambios['Matrícula'] = plate;
       if (Object.keys(cambios).every(k => String(f.v[k]) === String(cambios[k]))) return;
       actualizarFila_(t, f.fila, cambios);
       log_('INFO', 'moverDocumentos', f.v['Nº'], `Del trabajo ${numViejo} al ${numNuevo}${cambios['Matrícula'] ? ` (${plate})` : ''}`);

@@ -495,7 +495,7 @@ function formatoPresupuestos_() {
   const sh = hoja_(HOJA.PRES), n = 2000, l = letras_(HOJA.PRES);
   colFmt_(sh, 'Nº', n, { fmt: FMT.texto, ancho: 110 });
   colFmt_(sh, 'Fecha', n, { fmt: FMT.fecha, ancho: 95 });
-  colFmt_(sh, 'Cliente', n, { ancho: 170 });
+  colFmt_(sh, 'Cliente', n, { gris: true, ancho: 170 });
   colFmt_(sh, 'Matrícula', n, { ancho: 95 });
   colFmt_(sh, 'Nº trabajo', n, { ancho: 90 });
   colFmt_(sh, 'Mes trabajo', n, { gris: true, ancho: 95 });

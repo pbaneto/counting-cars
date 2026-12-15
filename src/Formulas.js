@@ -83,6 +83,7 @@ const FORMULAS = {
   },
 
   'Presupuestos': {
+    'Cliente': r => { const p = letras_(HOJA.PRES); return `=IF(${p['Matrícula']}${r}="","",IFERROR(VLOOKUP(${p['Matrícula']}${r},Coches!$A:$C,${indice_(HOJA.COCHES, 'Cliente')},FALSE),""))`; },
     'Mes trabajo': r => {
       const p = letras_(HOJA.PRES), t = letras_(HOJA.TRAB), E = `${p['Nº trabajo']}${r}`;
       return `=IF(${E}="","",IFERROR(INDEX(Trabajos!$${t['Mes']}:$${t['Mes']},MATCH(${E},Trabajos!$${t['Nº trabajo']}:$${t['Nº trabajo']},0)),""))`;

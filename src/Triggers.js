@@ -50,7 +50,7 @@ function irAFilaLibre() {
 function alEditar(e) {
   if (!e || !e.range) return;
   const sh = e.range.getSheet(), nombre = sh.getName();
-  if ([HOJA.ALB, HOJA.TRAB, HOJA.PIEZAS, HOJA.COCHES, HOJA.ABONOS, HOJA.LINEAS, HOJA.CLIENTES, HOJA.LDOC].indexOf(nombre) < 0) return;
+  if ([HOJA.ALB, HOJA.TRAB, HOJA.PIEZAS, HOJA.COCHES, HOJA.ABONOS, HOJA.LINEAS, HOJA.CLIENTES, HOJA.LDOC, HOJA.PRES].indexOf(nombre) < 0) return;
   ejecutar_('alEditar', () => {
     if (e.source) _ss = e.source;  // la hoja ya viene abierta en el evento: evita abrirla otra vez por ID
     const crono = cronometro_(`alEditar (${nombre})`);
@@ -71,6 +71,7 @@ function alEditar(e) {
       else if (nombre === HOJA.PIEZAS) editarPiezas_(r0, n, c0, nc);
       else if (nombre === HOJA.ABONOS) editarAbonos_(r0, n, c0);
       else if (nombre === HOJA.LINEAS) editarLineas_(r0, n, c0, nc);
+      else if (nombre === HOJA.PRES) editarPresupuestos_(r0, n, c0, nc);
       else if (nombre === HOJA.CLIENTES || nombre === HOJA.LDOC) editarConFormulas_(nombre, r0, n, c0, nc);
       else editarCoches_(r0, n);
       crono.paso(`editar ${nombre}`);
@@ -329,6 +330,32 @@ function editarConFormulas_(nombre, r0, n, c0, nc) {
     const f = tab.filas.find(x => x.fila === r);
     if (f) avisarColumnaAutomatica_(tab, asegurarFila_(tab, r), c0, nc);
   }
+}
+
+/**
+ * Presupuestos: Cliente es una fórmula (el del coche) y la Matrícula no se elige a mano: es la de su trabajo, o la de
+ * su factura si ya está facturado.
+ */
+function editarPresupuestos_(r0, n, c0, nc) {
+  const tab = leerTabla_(HOJA.PRES), tocaMat = ['Matrícula', 'Nº trabajo'].some(h => tocada_(tab, h, c0, nc));
+  let trab, facts, corregidas = 0;
+  for (let r = Math.max(r0, tab.fc + 1); r < r0 + n; r++) {
+    const f = tab.filas.find(x => x.fila === r);
+    if (!f) continue;
+    avisarColumnaAutomatica_(tab, asegurarFila_(tab, r), c0, nc);
+    if (!tocaMat) continue;
+    let origen;
+    if (f.v['Estado'] === FACTURADO) {
+      facts = facts || leerTabla_(HOJA.FACTS);
+      origen = facts.filas.find(x => String(x.v['Nº']).trim() === String(f.v['Factura']).trim());
+    } else {
+      trab = trab || leerTabla_(HOJA.TRAB);
+      origen = trab.filas.find(x => mismoTrabajo_(x.v['Nº trabajo'], f.v['Nº trabajo']));
+    }
+    const esperada = origen ? normPlate(origen.v['Matrícula']) : '';
+    if (esperada && String(f.v['Matrícula']) !== esperada) { actualizarFila_(tab, r, { 'Matrícula': esperada }); corregidas++; }
+  }
+  if (corregidas) toast_('La matrícula de un presupuesto es la de su trabajo (o su factura): se ha vuelto a poner.', 'Matrícula', 6);
 }
 
 function editarCoches_(r0, n) {
