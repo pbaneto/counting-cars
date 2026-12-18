@@ -511,3 +511,23 @@ test('presupuesto: el cliente es el de su coche y la matrícula la de su trabajo
   assert.equal(e.run(`leerDocumento_('${num}').v['Cliente']`), cliente, 'el código lee el cliente del coche');
   sinErrores(e);
 });
+
+test('factura de prueba borrada a mano: el presupuesto vuelve a Abierto y se emite otra vez con el mismo nº, sin líneas repetidas', () => {
+  const e = entorno(), anio = e.run('hoyISO_()').slice(0, 4);
+  const p1 = e.run(`crearPresupuesto_('0FGJ-1')`);
+  const r1 = e.run(`emitirFactura_('${p1}')`);
+  const lineas = () => filas(e, LD).filter(l => l['Nº documento'] === r1.num).length;
+  const n = lineas();
+  const fila = e.run(`leerTabla_('Facturas').filas.find(f => f.v['Nº'] === '${r1.num}').fila`);
+  e.ss.getSheetByName('Facturas').deleteRow(fila);
+  assert.throws(() => e.run(`emitirFactura_('NO-EXISTE')`));
+  const r2 = e.run(`emitirFactura_('${p1}')`);
+  assert.equal(r2.num, `F-${anio}-0001`, 'el nº de la factura borrada se vuelve a usar');
+  assert.equal(lineas(), n, 'las líneas de la borrada no se suman');
+  assert.deepEqual([doc(e, p1)['Estado'], doc(e, p1)['Factura']], ['Facturado', r2.num]);
+  e.ss.getSheetByName('Facturas').deleteRow(fila);
+  assert.deepEqual(plano(e.run('reabrirPresupuestosSinFactura_()')), [p1]);
+  assert.deepEqual([doc(e, p1)['Estado'], doc(e, p1)['Factura']], ['Abierto', '']);
+  assert.throws(() => { e.run(`emitirFactura_('${p1}')`); e.run(`emitirFactura_('${p1}')`); }, /ya se facturó en .*Anular factura/);
+  sinErrores(e);
+});

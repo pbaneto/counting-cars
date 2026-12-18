@@ -103,6 +103,10 @@ function alCambiar(e) {
           const cerradas = cerrarPestanasHuerfanas_();
           if (cerradas.length) toast_(`Pestaña de ${cerradas.join(', ')} cerrada: su fila se ha borrado.`, '🗑 Presupuesto borrado', 8);
         }
+        if (e.changeType === 'REMOVE_ROW' && nombre === HOJA.FACTS) {
+          const reabiertos = reabrirPresupuestosSinFactura_();
+          if (reabiertos.length) toast_(`${reabiertos.join(', ')} vuelve a estar Abierto: su factura se ha borrado. Ya se puede volver a emitir.`, '🗑 Factura borrada', 10);
+        }
         if (e.changeType === 'REMOVE_ROW' && (nombre === HOJA.PIEZAS || nombre === HOJA.LINEAS)) actualizarInformeAbonos_(nombre === HOJA.PIEZAS ? tab : null);
       });
     }, true);

@@ -474,13 +474,19 @@ function emitirFactura_(numPres, nuevas) {
     protegerDocumento_(p);
     return { num: numPres, total: r.totales.total, ruta: r.ruta, url: r.url, aviso: r.aviso, pos: r.pos };
   }
-  if (String(v['Factura'] || '').trim()) throw new Error(`El presupuesto ${numPres} ya se facturó en ${v['Factura']}.`);
+  const facts = leerTabla_(HOJA.FACTS), ya = String(v['Factura'] || '').trim();
+  // Sólo cuenta una factura que sigue en Facturas sin anular: si su fila se ha borrado a mano, se puede volver a emitir.
+  if (ya && facts.filas.some(f => String(f.v['Nº']).trim() === ya && f.v['Estado'] !== ANULADA)) {
+    throw new Error(`El presupuesto ${numPres} ya se facturó en ${ya}. Si fue una prueba, anúlala (Anular factura) o borra su fila en «${HOJA.FACTS}».`);
+  }
   const cambian = !!nuevas && clavesLineas_(nuevas) !== clavesLineas_(p.lineas), lineas = cambian ? nuevas : p.lineas;
   if (!lineas.length) throw new Error(`${numPres} no tiene líneas.`);
   const tot = totalesDocumento(lineas, iva);
   if (!(tot.total > 0)) throw new Error(`${numPres} suma 0 €: revisa las líneas antes de facturar.`);
-  const hoy = hoyISO_(), cli = datosCliente_(v['Cliente']), facts = leerTabla_(HOJA.FACTS);
+  const hoy = hoyISO_(), cli = datosCliente_(v['Cliente']);
   const num = siguienteNumeroDoc(cfg_('SERIE_FACTURAS') || 'F', hoy.slice(0, 4), facts.filas.map(f => f.v['Nº']));
+  // Líneas que quedaron de una factura con este nº cuya fila se borró a mano: se quitan para que no se sumen a la nueva.
+  const huerfanas = p.tabL.filas.filter(x => String(x.v['Nº documento']).trim() === num).map(x => x.fila);
   // Una factura no puede tener fecha anterior a la última de su serie (numeración correlativa en el tiempo).
   const ultima = facts.filas.map(f => aISO_(f.v['Fecha'])).sort().pop();
   if (ultima && ultima > hoy) throw new Error(`Hay una factura con fecha ${ultima}, posterior a hoy: revisa la fecha del sistema o de esa factura.`);
@@ -499,7 +505,8 @@ function emitirFactura_(numPres, nuevas) {
   log_('INFO', 'emitirFactura', num, `Factura de ${v['Cliente']} desde ${numPres}: ${tot.total} €`);
   const r = pdfDocumento_(num, f, datos);
   protegerDocumento_(f);
-  borrarFilas_(p.tabL.sh, borrar);  // al final: borrar filas corre las de debajo (las protecciones se corren con ellas)
+  borrarFilas_(p.tabL.sh, borrar.concat(huerfanas));  // al final: borrar filas corre las de debajo (las protecciones se corren con ellas)
+  if (huerfanas.length) log_('INFO', 'emitirFactura', num, `${huerfanas.length} línea(s) de una factura ${num} anterior, ya borrada, quitadas`);
   return { num, total: tot.total, ruta: r.ruta, url: r.url, aviso: r.aviso, pos: r.pos };
 }
 
@@ -618,6 +625,20 @@ function cerrarPestanasHuerfanas_() {
     log_('INFO', 'cerrarPestanasHuerfanas', x.num, `Pestaña «${x.sh.getName()}» cerrada: el documento ya no existe`);
   });
   return huerfanas.map(x => x.num);
+}
+
+/**
+ * Presupuestos Facturados cuya factura ya no está en Facturas (su fila se ha borrado a mano): vuelven a Abierto, sin
+ * factura. Devuelve sus nº.
+ */
+function reabrirPresupuestosSinFactura_() {
+  const pres = leerTabla_(HOJA.PRES), existen = new Set(leerTabla_(HOJA.FACTS).filas.map(f => String(f.v['Nº']).trim()));
+  const sueltos = pres.filas.filter(f => String(f.v['Factura'] || '').trim() && !existen.has(String(f.v['Factura']).trim()));
+  sueltos.forEach(f => {
+    log_('INFO', 'reabrirPresupuestos', f.v['Nº'], `Su factura ${f.v['Factura']} ya no está en ${HOJA.FACTS}: vuelve a Abierto`);
+    actualizarFila_(pres, f.fila, { 'Estado': ABIERTO, 'Factura': '' });
+  });
+  return sueltos.map(f => String(f.v['Nº']).trim());
 }
 
 // ---------------------------------------------------------------- Trabajos que cambian de nº o se borran
