@@ -10,7 +10,7 @@ const vm = require('vm');
 
 const SRC = path.join(__dirname, '..', 'src');
 const ORDEN = ['Config', 'Version', 'Logic', 'Prompts', 'Sheets', 'Log', 'Formulas', 'Drive', 'Gemini', 'Trabajos', 'Piezas', 'Albaranes', 'Facturas', 'Abonos',
-  'Triggers', 'Setup', 'Resumen', 'Diagnostico', 'Seed', 'Plantilla', 'Documentos'];
+  'Triggers', 'Setup', 'Resumen', 'Diagnostico', 'Seed', 'Plantilla', 'Presupuestos', 'Migracion'];
 
 function chain() {
   const f = function () { return p; };
@@ -160,7 +160,7 @@ class Hoja {
   }
   getImages() { return this.imagenes.map(img => Object.assign(img, { remove: () => { this.imagenes = this.imagenes.filter(x => x !== img); } })); }
   insertImage(blob, c, r) { const img = { blob, c, r, script: '', setWidth() { return img; }, setHeight() { return img; }, assignScript(f) { img.script = f; return img; } }; this.imagenes.push(img); return img; }
-  getName() { return this.name; } getSheetId() { return this.id; } getIndex() { return this.ss.sheets.indexOf(this) + 1; }
+  getName() { return this.name; } setName(n) { this.name = n; return this; } getSheetId() { return this.id; } getIndex() { return this.ss.sheets.indexOf(this) + 1; }
   activate() { this.ss.activa = this; this.oculto = false; return this; }
   hideSheet() { this.oculto = true; if (this.ss.activa === this) this.ss.activa = this.ss.sheets.find(x => !x.oculto); return this; }
   showSheet() { this.oculto = false; return this; }
@@ -317,7 +317,7 @@ function crearEntorno(opts = {}) {
   const mkFile = (id, nombre, mime, carpetaId) => {
     const file = { id, nombre, carpeta: carpetaId, getId: () => id, getName: () => nombre, getMimeType: () => mime,
       getBlob: () => ({ getContentType: () => mime, getBytes: () => Object.assign([1, 2, 3], { nombre }) }),
-      isTrashed: () => !!file.papelera,
+      isTrashed: () => !!file.papelera, getDateCreated: () => file.creado || new Date(),
       setTrashed(v) { file.papelera = v; if (v) carpetas[file.carpeta].ficheros = carpetas[file.carpeta].ficheros.filter(x => x !== file); },
       moveTo(dest) { carpetas[file.carpeta].ficheros = carpetas[file.carpeta].ficheros.filter(x => x !== file); dest.ficheros.push(file); file.carpeta = dest.id; } };
     archivos[id] = file; carpetas[carpetaId].ficheros.push(file); return file;
@@ -336,7 +336,8 @@ function crearEntorno(opts = {}) {
     Drive: { Files: { update: (meta, id, blob) => { const f = archivos[id]; f.contenido = blob.contenido; f.nombre = meta.name; f.versiones = (f.versiones || 1) + 1; return f; } } },
     DriveApp: { getFolderById: id => { if (!carpetas[id]) throw new Error('carpeta inexistente ' + id); return carpetas[id]; },
       getFileById: id => archivos[id], getRootFolder: () => carpetas.PADRE,
-      getFoldersByName: n => { const l = Object.values(carpetas).filter(x => x.nombre === n); let i = 0; return { hasNext: () => i < l.length, next: () => l[i++] }; } },
+      getFoldersByName: n => { const l = Object.values(carpetas).filter(x => x.nombre === n); let i = 0; return { hasNext: () => i < l.length, next: () => l[i++] }; },
+      searchFiles: q => { const t = (/title contains '([^']*)'/.exec(q) || [])[1] || ''; const l = Object.values(archivos).filter(a => !a.papelera && String(a.nombre).includes(t)); let i = 0; return { hasNext: () => i < l.length, next: () => l[i++] }; } },
     HtmlService: { createHtmlOutput: contenido => { const o = { contenido, setWidth: () => o, setHeight: () => o }; return o; } },
     UrlFetchApp: { fetchAll: reqs => reqs.map(r => { log.fetch.push(r); const x = opts.gemini(r); return { getResponseCode: () => x.code || 200, getContentText: () => x.body }; }) },
     Utilities: { formatDate: (d, tz, f) => { const s = new Intl.DateTimeFormat('sv-SE', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d); return f === 'yyyy-MM-dd' ? s : s; },

@@ -9,10 +9,11 @@ const FORMULAS = {
     // CHOOSE con la lista fija en vez de TEXT(fecha,"mmm"): TEXT depende del idioma de la hoja y en español da "sept." para septiembre.
     'Mes': r => { const a = letras_(HOJA.ALB); return `=IF(${a['Fecha albarán']}${r}="","",CHOOSE(MONTH(${a['Fecha albarán']}${r}),"ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"))`; },
     'Quincena': r => { const a = letras_(HOJA.ALB); return `=IF(${a['Fecha albarán']}${r}="","",IF(DAY(${a['Fecha albarán']}${r})<=15,1,2))`; },
+    // Una solicitud (precio pedido, sin comprar) no es un gasto: 0.
     'Precio - abonos': r => {
       const a = letras_(HOJA.ALB), p = letras_(HOJA.PIEZAS);
       const suma = `SUMIFS(Piezas!$${p['Precio con IVA']}:$${p['Precio con IVA']},Piezas!$${p['Nº albarán']}:$${p['Nº albarán']},${a['Nº albarán']}${r},Piezas!$${p['Reembolso']}:$${p['Reembolso']},TRUE)`;
-      return `=IF(${a['Precio con IVA']}${r}="","",${a['Precio con IVA']}${r}-IF(${a['Nº albarán']}${r}="",0,${suma}))`;
+      return `=IF(${a['Precio con IVA']}${r}="","",IF(${a['Tipo']}${r}="${TIPO.SOLICITUD}",0,${a['Precio con IVA']}${r}-IF(${a['Nº albarán']}${r}="",0,${suma})))`;
     },
     'Coche': r => {
       const a = letras_(HOJA.ALB), c = letras_(HOJA.COCHES);
@@ -43,7 +44,7 @@ const FORMULAS = {
     'Cliente': r => { const t = letras_(HOJA.TRAB); return `=IF(${t['Matrícula']}${r}="","",IFERROR(VLOOKUP(${t['Matrícula']}${r},Coches!$A:$C,${indice_(HOJA.COCHES, 'Cliente')},FALSE),""))`; },
     'Recambios': r => {
       const t = letras_(HOJA.TRAB), a = letras_(HOJA.ALB);
-      return `=IF(${t['Nº trabajo']}${r}="","",SUMIFS(Albaranes!$${a['Precio con IVA']}:$${a['Precio con IVA']},Albaranes!$${a['Nº trabajo']}:$${a['Nº trabajo']},${t['Nº trabajo']}${r}))`;
+      return `=IF(${t['Nº trabajo']}${r}="","",SUMIFS(Albaranes!$${a['Precio con IVA']}:$${a['Precio con IVA']},Albaranes!$${a['Nº trabajo']}:$${a['Nº trabajo']},${t['Nº trabajo']}${r},Albaranes!$${a['Tipo']}:$${a['Tipo']},"<>${TIPO.SOLICITUD}"))`;
     },
     'Precio - abono': r => {
       const t = letras_(HOJA.TRAB), a = letras_(HOJA.ALB);
@@ -58,16 +59,27 @@ const FORMULAS = {
       const t = letras_(HOJA.TRAB), a = letras_(HOJA.ALB);
       return `=IF(${t['Nº trabajo']}${r}="","",SUMIFS(Albaranes!$${a['Precio - abonos']}:$${a['Precio - abonos']},Albaranes!$${a['Nº trabajo']}:$${a['Nº trabajo']},${t['Nº trabajo']}${r},Albaranes!$${a['Proveedor']}:$${a['Proveedor']},"Otros"))`;
     },
+    // La factura emitida; si no hay, lo escrito a mano (trabajos de antes de los presupuestos); si no, el presupuesto en
+    // vivo, si el trabajo ya tiene presupuesto (se ha abierto: tiene líneas escritas en él, o ya tiene nº).
+    'Factura': r => {
+      const t = letras_(HOJA.TRAB), p = letras_(HOJA.PIEZAS), f = letras_(HOJA.LFACT), col = h => `Piezas!$${p[h]}:$${p[h]}`;
+      const N = `${t['Nº trabajo']}${r}`, F = `${t['Nº factura']}${r}`, M = `${t['Factura a mano']}${r}`, P = `${t['Presupuesto']}${r}`;
+      const factura = `ROUND(SUMIFS('${HOJA.LFACT}'!$${f['Total']}:$${f['Total']},'${HOJA.LFACT}'!$${f['Nº factura']}:$${f['Nº factura']},${F}),2)`;
+      const presupuesto = `ROUND(SUMIFS(${col('Total cliente')},${col('Nº trabajo')},${N}),2)`;
+      const conPresupuesto = `OR(${P}<>"",COUNTIFS(${col('Nº trabajo')},${N},${col('Origen')},"${ORIGEN.PRESUPUESTO}")>0)`;
+      return `=IF(${N}="","",IF(${F}<>"",${factura},IF(${M}<>"",${M},IF(${conPresupuesto},${presupuesto},""))))`;
+    },
     'Beneficio': r => { const t = letras_(HOJA.TRAB); return `=IF(OR(${t['Nº trabajo']}${r}="",${t['Factura']}${r}=""),"",${t['Factura']}${r}-${t['Precio - abono']}${r})`; },
     'Avisos': r => {
       const t = letras_(HOJA.TRAB), a = letras_(HOJA.ALB), c = letras_(HOJA.COCHES);
-      const N = `${t['Nº trabajo']}${r}`, C = `${t['Matrícula']}${r}`, G = `${t['Precio - abono']}${r}`, H = `${t['Factura']}${r}`;
+      const N = `${t['Nº trabajo']}${r}`, C = `${t['Matrícula']}${r}`, G = `${t['Precio - abono']}${r}`, H = `${t['Factura']}${r}`, E = `${t['Estado']}${r}`;
       return `=IF(${N}="","",` +
         `IF(${C}="","⚠ Falta la matrícula",` +
         `IF(COUNTIF(Coches!$${c['Matrícula']}:$${c['Matrícula']},${C})=0,"⚠ La matrícula no está en Coches",` +
         `IF(COUNTIF($${t['Nº trabajo']}:$${t['Nº trabajo']},${N})>1,"⚠ Nº de trabajo duplicado",` +
-        `IF(COUNTIF(Albaranes!$${a['Nº trabajo']}:$${a['Nº trabajo']},${N})=0,IF(${H}<>"","⚠ Factura en un trabajo sin albaranes","ℹ Sin albaranes"),` +
-        `IF(AND(${H}<>"",${H}<${G}),"ℹ Factura menor que los recambios (pérdida)",""))))))`;
+        `IF(AND(${E}="${ESTADO.RECHAZADO}",${G}>0),"⚠ Rechazado, pero tiene compras",` +
+        `IF(COUNTIF(Albaranes!$${a['Nº trabajo']}:$${a['Nº trabajo']},${N})=0,"ℹ Sin albaranes",` +
+        `IF(AND(${H}<>"",${H}<${G}),"ℹ Factura menor que los recambios (pérdida)","")))))))`;
     },
   },
 
@@ -80,31 +92,16 @@ const FORMULAS = {
         `IF(COUNTIF(Albaranes!$${a['Nº albarán']}:$${a['Nº albarán']},${C})=0,"⚠ El albarán "&${C}&" no está en Albaranes",` +
         `IF(AND(${A}=TRUE,${J}=""),"⚠ Falta el precio de la pieza",""))))`;
     },
-  },
-
-  'Presupuestos': {
-    'Cliente': r => { const p = letras_(HOJA.PRES); return `=IF(${p['Matrícula']}${r}="","",IFERROR(VLOOKUP(${p['Matrícula']}${r},Coches!$A:$C,${indice_(HOJA.COCHES, 'Cliente')},FALSE),""))`; },
-    'Mes trabajo': r => {
-      const p = letras_(HOJA.PRES), t = letras_(HOJA.TRAB), E = `${p['Nº trabajo']}${r}`;
-      return `=IF(${E}="","",IFERROR(INDEX(Trabajos!$${t['Mes']}:$${t['Mes']},MATCH(${E},Trabajos!$${t['Nº trabajo']}:$${t['Nº trabajo']},0)),""))`;
+    // La línea en el presupuesto de su trabajo, con IVA (igual que totalLinea). Vacía si no va en el presupuesto.
+    'Total cliente': r => {
+      const p = letras_(HOJA.PIEZAS), C = `${p['Cantidad']}${r}`, K = `${p['Cantidad cliente']}${r}`, U = `${p['Precio cliente unitario']}${r}`;
+      return `=IF(OR(${p['Nº trabajo']}${r}="",${U}="",${p['Reembolso']}${r}=TRUE,${p['No cobrar']}${r}=TRUE,${p['Sustituida por']}${r}<>""),"",` +
+        `IFERROR(ROUND(IF(${K}<>"",${K},IF(${C}="",1,${C}))*${U}*(1+IVA),2),""))`;
     },
   },
 
   'Clientes': {
     'Coches': r => { const k = letras_(HOJA.CLIENTES), c = letras_(HOJA.COCHES); return `=IF(${k['Nombre']}${r}="","",COUNTIF(Coches!$${c['Cliente']}:$${c['Cliente']},${k['Nombre']}${r}))`; },
-  },
-
-  'Líneas documento': {
-    'Mi precio + IVA': r => { const M = `${letras_(HOJA.LDOC)['Mi precio']}${r}`; return `=IF(${M}="","",ROUND(${M}*(1+IVA),2))`; },
-    // Igual que baseLinea y totalLinea. IFERROR: con texto en la cantidad o el precio queda vacía (SUMIFS no la cuenta).
-    'Precio cliente': r => {
-      const l = letras_(HOJA.LDOC), C = `${l['Cantidad']}${r}`, U = `${l['Precio cliente unitario']}${r}`;
-      return `=IF(OR(${C}="",${U}=""),"",IFERROR(ROUND(${C}*${U},2),""))`;
-    },
-    'Precio cliente + IVA': r => {
-      const l = letras_(HOJA.LDOC), C = `${l['Cantidad']}${r}`, U = `${l['Precio cliente unitario']}${r}`;
-      return `=IF(OR(${C}="",${U}=""),"",IFERROR(ROUND(${C}*${U}*(1+IVA),2),""))`;
-    },
   },
 
   'Líneas RM': {

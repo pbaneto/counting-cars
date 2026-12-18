@@ -86,9 +86,15 @@ function pdfsDeAlbaranes_(tabA) {
 
 /** Piezas de RM (las de proveedor "Otros" no se reclaman), en el formato de informeAbonos. */
 function piezasParaAbonos_(tabP, tabA, plateDe) {
-  const proveedorDe = {};
-  tabA.filas.forEach(f => { const n = normAlbaran(f.v['Nº albarán']); if (n) proveedorDe[n] = f.v['Proveedor']; });
-  return tabP.filas.filter(p => String(proveedorDe[normAlbaran(p.v['Nº albarán'])] || 'RM') !== 'Otros').map(p => {
+  const proveedorDe = {}, solicitud = new Set();
+  tabA.filas.forEach(f => {
+    const n = normAlbaran(f.v['Nº albarán']);
+    if (n) proveedorDe[n] = f.v['Proveedor'];
+    if (n && f.v['Tipo'] === TIPO.SOLICITUD) solicitud.add(n);
+  });
+  // Ni las piezas sólo pedidas (solicitudes) ni las líneas que no son piezas compradas (escritas en el presupuesto, sin desglose).
+  const comprada = p => [ORIGEN.PRESUPUESTO, ORIGEN.SIN_DESGLOSE].indexOf(p.v['Origen']) < 0 && !solicitud.has(normAlbaran(p.v['Nº albarán']));
+  return tabP.filas.filter(p => comprada(p) && String(proveedorDe[normAlbaran(p.v['Nº albarán'])] || 'RM') !== 'Otros').map(p => {
     const alb = normAlbaran(p.v['Nº albarán']);
     return { id: p.v['ID'], fila: p.fila, albaran: alb, ref: p.v['Referencia pieza'], desc: p.v['Descripción'], sinIva: p.v['Precio sin IVA'],
       solicitada: p.v['Reembolso'] === true && !!alb, fechaSolicitud: aISO_(p.v['Fecha reembolso']), abonadaAMano: aISO_(p.v['Abonada a mano']),
@@ -251,7 +257,7 @@ function revisarAbonosTrasCambioDeFilas_() {
 /** Rehace Abonos a mano (editor de Apps Script); normalmente se actualiza solo. */
 function actualizarAbonos() {
   ejecutar_('actualizarAbonos', () => conBloqueo_(10, () => {
-    actualizarHoja_(false);
+    exigirHojaAlDia_();
     const r = actualizarInformeAbonos_();
     const pendientes = r.filas.filter(f => f.estado === 'Sin abonar').length;
     toast_(`${r.escrito ? 'Abonos actualizado' : 'Abonos ya estaba al día'}: ${r.filas.length} fila(s), ${pendientes} sin abonar.`);

@@ -50,6 +50,6 @@ fijos = {'banco': [[str(t.cell(r, 11).value).strip(), t.cell(r, 12).value] for r
 priv = {'SPREADSHEET_ID': sheet_id,
         'CARPETAS': {'CARPETA_ENTRADA': c_ent, 'CARPETA_PROCESADOS': c_proc, 'CARPETA_FACTURAS_RM': c_fra, 'CARPETA_FACTURAS_RM_PROCESADAS': c_fra_proc},
         'COCHES': coches, 'PILOTO': {'fecha': '2026-09-15', 'albaranes': albaranes, 'trabajos': trabajos},
-        'RESUMEN': {'anio': 2026, 'mesEnVivo': 9, 'y2026': y26, 'y2025': y25, 'y2024': y24, 'fijos': fijos}}
+        'RESUMEN': {'anio': 2026, 'mesEnVivo': 12, 'y2026': y26, 'y2025': y25, 'y2024': y24, 'fijos': fijos}}
 open('src/private.js', 'w', encoding='utf-8').write('/* Generado por tools/generar-private.py. NO SUBIR A GIT. */\nconst PRIVATE = ' + json.dumps(priv, ensure_ascii=False, indent=1) + ';\n')
 print(f'coches={len(coches)} albaranes={len(albaranes)} trabajos={len(trabajos)} y26={len(y26)}')

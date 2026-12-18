@@ -19,18 +19,18 @@
         "defaultShortcut": "Ctrl+Alt+Shift+1"
       },
       {
-        "menuName": "Nuevo presupuesto",
-        "functionName": "nuevoPresupuesto",
+        "menuName": "Abrir presupuesto",
+        "functionName": "abrirPresupuesto",
         "defaultShortcut": "Ctrl+Alt+Shift+2"
       },
       {
-        "menuName": "Editar líneas del presupuesto",
-        "functionName": "verLineasDocumento",
+        "menuName": "Generar PDF del presupuesto",
+        "functionName": "generarPdfPresupuesto",
         "defaultShortcut": "Ctrl+Alt+Shift+3"
       },
       {
-        "menuName": "Guardar y cerrar presupuesto",
-        "functionName": "generarPdf",
+        "menuName": "Emitir factura",
+        "functionName": "emitirFactura",
         "defaultShortcut": "Ctrl+Alt+Shift+4"
       }
     ]

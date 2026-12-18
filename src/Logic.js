@@ -65,7 +65,8 @@ function nextJobNumber(prefix, existingNumbers) {
 
 /**
  * Un albarán deja su trabajo porque se ha corregido la matrícula: qué se hace con el trabajo viejo.
- * conDocumentos: tiene presupuestos o facturas (al renombrarlo o borrarlo pasan al trabajo nuevo; sin matrícula no hay
+ * conCobro: tiene factura emitida, importe escrito a mano o está pagado.
+ * conDocumentos: tiene presupuesto o factura (al renombrarlo o borrarlo pasan al trabajo nuevo; sin matrícula no hay
  * trabajo nuevo, y se deja).
  *  - 'dejar': aún tiene albaranes, o tiene una factura, un pagado o documentos que no tienen adónde ir.
  *  - 'renombrar': la matrícula no tiene trabajo abierto: el viejo pasa a serlo, con su factura, pagado y mes.
@@ -80,12 +81,12 @@ function destinoTrabajoViejo({ quedan, conCobro, conDocumentos, hayMatricula, ha
   return abiertoConFactura ? 'dejar' : 'mover';
 }
 
-/** Trabajo sin pagar más reciente (mayor contador) de esa matrícula, o null. jobs: [{num, plate, pagado}] */
+/** Trabajo abierto más reciente (mayor contador) de esa matrícula, o null. jobs: [{num, plate, cerrado}] */
 function pickOpenJob(plate, jobs) {
   const p = normPlate(plate);
   let best = null, bestN = -1;
   for (const j of jobs) {
-    if (normPlate(j.plate) !== p || j.pagado) continue;
+    if (normPlate(j.plate) !== p || j.cerrado) continue;
     const m = String(j.num).match(/-(\d+)$/);
     const n = m ? Number(m[1]) : 0;
     if (n > bestN) { best = j; bestN = n; }
@@ -552,57 +553,77 @@ function totalesDocumento(lineas, iva) {
   return { base, iva: round2(total - base), total };
 }
 
+// ---- Un trabajo = un presupuesto: sus líneas son sus filas de Piezas ----
+
+/** Una solicitud de precio de RM (foto de WhatsApp) lleva el nº de «Solicitud Nº», de 15 dígitos; un albarán, no. */
+function tipoAlbaran(num) { return /^\d{15}$/.test(normAlbaran(num)) ? 'Solicitud' : 'Compra'; }
+
+/** Precio cliente unitario (sin IVA) de una pieza nueva: su PVP; sin PVP, lo que me cuesta por unidad. '' si no hay nada. */
+function precioClienteDefecto(p) {
+  const pvp = parseNumber(p.precioBase), coste = parseNumber(p.costeSinIva);
+  const cant = parseNumber(p.cantidad) > 0 ? parseNumber(p.cantidad) : 1;
+  if (Number.isFinite(pvp) && pvp > 0) return round2(pvp);
+  if (Number.isFinite(coste) && coste > 0) return round2(coste / cant);
+  return '';
+}
+
+/** ¿Va la pieza en el presupuesto de su trabajo? (igual que la columna Total cliente) */
+function enPresupuesto(p) { return !!String(p.trabajo == null ? '' : p.trabajo).trim() && p.reembolso !== true && p.noCobrar !== true && !String(p.sustituida == null ? '' : p.sustituida).trim(); }
+
 /**
- * Líneas de un presupuesto a partir de un trabajo. Sin IVA. precioCliente: por unidad, el PVP de la pieza (se cambia a
- * mano en la hoja); miPrecio: lo que me cuesta la línea entera. id: la pieza (su ID), «ALB <nº>» o «MO»; con él se ve
- * qué falta al reabrir el presupuesto.
- *  - piezas: [{id, albaran, descripcion, cantidad, precioBase, descuento, costeSinIva, reembolso}] de sus albaranes.
- *    Las que tienen Reembolso no se cobran (se han devuelto).
- *  - albaranesSinPiezas: [{albaran, proveedor, precioConIva}] sin desglose (p. ej. "Otros" a mano): una línea por albarán,
- *    a lo que me costó.
- *  - precioHora: precio sin IVA de la línea de mano de obra (siempre se añade una).
+ * Piezas de una solicitud que ya se han comprado: cada pieza comprada sustituye a la de la solicitud con la misma
+ * referencia (una a una, en orden). Devuelve [[id solicitud, id compra]].
  */
-function lineasPresupuesto({ piezas, albaranesSinPiezas, precioHora, iva }) {
-  const out = [];
-  (piezas || []).filter(p => p.reembolso !== true).forEach(p => {
-    const cant = parseNumber(p.cantidad) > 0 ? parseNumber(p.cantidad) : 1;
-    const pvp = parseNumber(p.precioBase), coste = parseNumber(p.costeSinIva);
-    const conDto = Number.isFinite(pvp) && pvp > 0 ? pvp * cant * (1 - (fraccionDto(p.descuento) || 0)) : NaN;
-    const mio = Number.isFinite(coste) && coste > 0 ? round2(coste) : Number.isFinite(conDto) ? round2(conDto) : '';
-    const unidad = Number.isFinite(pvp) && pvp > 0 ? round2(pvp) : mio === '' ? 0 : round2(mio / cant);
-    out.push({ id: String(p.id == null ? '' : p.id).trim(), concepto: String(p.descripcion || '').trim(), cantidad: cant, miPrecio: mio, precioCliente: unidad });
+function emparejarSolicitud(solicitadas, compradas) {
+  const libres = solicitadas.filter(x => refKey(x.ref)), out = [];
+  compradas.forEach(c => {
+    const k = refKey(c.ref);
+    if (!k) return;
+    const i = libres.findIndex(x => refKey(x.ref) === k);
+    if (i < 0) return;
+    out.push([libres[i].id, c.id]);
+    libres.splice(i, 1);
   });
-  (albaranesSinPiezas || []).forEach(a => {
-    const total = parseNumber(a.precioConIva);
-    if (!(total > 0)) return;
-    const base = round2(total / (1 + iva));
-    out.push({ id: `ALB ${a.albaran || ''}`.trim(), concepto: `Recambios (albarán ${a.albaran || 's/n'}${a.proveedor ? ', ' + a.proveedor : ''})`, cantidad: 1,
-      miPrecio: base, precioCliente: base });
-  });
-  out.push({ id: 'MO', concepto: 'Mano de obra', cantidad: 1, miPrecio: '', precioCliente: round2(parseNumber(precioHora) || 0) });
   return out;
 }
 
-/** IDs de líneas guardados como texto («12, 13, ALB M-0001») ↔ lista. */
-function idsDeTexto(s) { return String(s == null ? '' : s).split(',').map(x => x.trim()).filter(Boolean); }
-function textoDeIds(ids) { return [...new Set(ids.map(x => String(x).trim()).filter(Boolean))].join(', '); }
-
 /**
- * Qué hay que cambiar en las líneas de un presupuesto para que tengan el último estado del trabajo: {nuevas, sobran}.
- *  - nuevas: las líneas de hoy (con id) que nunca se han puesto en el presupuesto: ni están en sus líneas ni en
- *    incluidas (lo que se puso alguna vez). Así una línea borrada a mano no vuelve y nada se añade dos veces.
- *  - sobran: líneas guardadas de una pieza o albarán que ya no está en el trabajo (devuelta, borrada).
- * Las líneas sin id (escritas a mano) y la mano de obra no se tocan.
+ * Qué hay que guardar en Piezas para que el presupuesto de un trabajo sea lo que hay escrito en su pestaña.
+ *  - filas: las de la pestaña con algo escrito: [{id, concepto, cantidad, precio}] (id vacío = línea nueva).
+ *  - piezas: todas las del trabajo: [{id, concepto, cantidad, precio, origen, en (va en el presupuesto), noCobrar}].
+ * Devuelve {cambios: [{id, concepto?, cantidad?, precio?, noCobrar?}], nuevas: [índice en filas], borrar: [id], noCobrar: [id]}:
+ *  - una fila con el id de una pieza: se guardan sus cambios (si estaba quitada, vuelve: Ctrl+Z en la pestaña);
+ *  - una fila sin id, o con uno que no es de este trabajo o repetido (fila copiada): línea nueva;
+ *  - una pieza del presupuesto que ya no está en la pestaña: la escrita en el presupuesto se borra; una comprada se
+ *    queda en Piezas con «No cobrar».
  */
-function lineasPorSincronizar(guardadas, actuales, incluidas) {
-  const id = x => String(x.id == null ? '' : x.id).trim();
-  const puestas = new Set((incluidas || []).concat(guardadas.map(id)).filter(Boolean));
-  const hoy = new Set(actuales.map(id));
+function cambiosPresupuesto(filas, piezas) {
+  const t = v => String(v == null ? '' : v).trim();
+  const num = v => { const n = parseNumber(v); return Number.isFinite(n) ? round2(n) : t(v); };
+  const porId = {};
+  piezas.forEach(p => { porId[t(p.id)] = p; });
+  const vistos = new Set(), cambios = [], nuevas = [];
+  filas.forEach((f, i) => {
+    const id = t(f.id), p = id && porId[id];
+    if (!p || vistos.has(id)) { nuevas.push(i); return; }
+    vistos.add(id);
+    const c = { id: p.id };
+    if (t(f.concepto) !== t(p.concepto)) c.concepto = f.concepto;
+    if (num(f.cantidad) !== num(p.cantidad)) c.cantidad = f.cantidad;
+    if (num(f.precio) !== num(p.precio)) c.precio = f.precio;
+    if (p.noCobrar === true) c.noCobrar = false;
+    if (Object.keys(c).length > 1) cambios.push(c);
+  });
+  const fuera = piezas.filter(p => p.en && !vistos.has(t(p.id)));
   return {
-    nuevas: actuales.filter(l => id(l) && id(l) !== 'MO' && !puestas.has(id(l))),
-    sobran: guardadas.filter(g => id(g) && id(g) !== 'MO' && !hoy.has(id(g))),
+    cambios, nuevas,
+    borrar: fuera.filter(p => p.origen === 'Presupuesto').map(p => p.id),
+    noCobrar: fuera.filter(p => p.origen !== 'Presupuesto').map(p => p.id),
   };
 }
+
+/** IDs de líneas guardados como texto («12, 13, ALB M-0001») → lista. */
+function idsDeTexto(s) { return String(s == null ? '' : s).split(',').map(x => x.trim()).filter(Boolean); }
 
 /** Nombres de cliente de Coches que aún no están en Clientes (sin repetir, en el orden en que aparecen). */
 function clientesNuevos(nombresCoches, nombresClientes) {
@@ -628,5 +649,5 @@ if (typeof module !== 'undefined') {
   module.exports = { IVA_DEFECTO, MESES, round2, parseNumber, normPlate, normAlbaran, albaranOrigen, mapaMatriculas, refKey, jobPrefix, nextJobNumber,
     pickOpenJob, destinoTrabajoViejo, isoValid, daysBetween, quincenaDe, mesDe, MATRICULA_LARGO_MIN_COCHE, ultimoDiaMes, rangoQuincena, esResiduo, lineasParaPiezas, validarAlbaran, AVISO_SIN_TOTAL, completarTotal, hojaQueFalta, quitarAvisoSinTotal, lineasNuevas, cuadreAlbaran,
     validarFactura, periodoFactura, clavesAbonos, lineasOmitidasDeBloques, SIN_PIEZA, idPiezaDe, emparejarAbonos, informeAbonos, esMarcaReembolso, aplicarReembolsos, buscarFilaManual, buscarNumeroMalLeido, resolverMatricula, localizarFormula, usaPuntoYComa, compararVersiones, cambiaDiseno,
-    siguienteNumeroDoc, fraccionDto, baseLinea, totalLinea, ivaLinea, totalesDocumento, lineasPresupuesto, idsDeTexto, textoDeIds, lineasPorSincronizar, clientesNuevos, avisosDocumento };
+    siguienteNumeroDoc, fraccionDto, baseLinea, totalLinea, ivaLinea, totalesDocumento, tipoAlbaran, precioClienteDefecto, enPresupuesto, emparejarSolicitud, cambiosPresupuesto, idsDeTexto, clientesNuevos, avisosDocumento };
 }

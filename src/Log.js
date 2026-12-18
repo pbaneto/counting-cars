@@ -60,6 +60,20 @@ function cronometro_(nombre) {
   };
 }
 
+/**
+ * Un solo proceso largo (leer con Gemini) de cada tipo a la vez, sin bloquear la hoja: una marca en las propiedades
+ * con la hora. Si una ejecución se corta sin quitarla (límite de 6 min de Apps Script), caduca a los 7 minutos.
+ */
+function conTurno_(nombre, fn) {
+  const clave = `TURNO_${nombre}`, props = PropertiesService.getScriptProperties();
+  conBloqueo_(10, () => {
+    const desde = Number(props.getProperty(clave)) || 0;
+    if (Date.now() - desde < 7 * 60 * 1000) throw new Error('Ya se están procesando documentos (lo ha pulsado otra persona o sigue el anterior). Espera a que termine.');
+    props.setProperty(clave, String(Date.now()));
+  });
+  try { return fn(); } finally { props.deleteProperty(clave); }
+}
+
 function conBloqueo_(segundos, fn) {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(segundos * 1000)) throw new Error('Hay otro proceso en marcha. Espera un minuto y vuelve a intentarlo.');

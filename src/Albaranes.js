@@ -1,70 +1,82 @@
 /** Procesar albaranes de la carpeta Entrada: Gemini en paralelo -> filas en Albaranes/Trabajos/Piezas -> PDF a Procesados. */
 
 function procesarAlbaranes() {
-  ejecutar_('procesarAlbaranes', () => conBloqueo_(10, () => {
-    actualizarHoja_(false);
+  ejecutar_('procesarAlbaranes', () => {
+    exigirHojaAlDia_();
     const archivos = listarArchivos_('CARPETA_ENTRADA', cfgNum_('MAX_ARCHIVOS'));
     if (!archivos.length) { avisar_('No hay albaranes nuevos en la carpeta Entrada.'); return; }
-    // Antes de gastar llamadas a Gemini: si la hoja no está al día (columnas nuevas), leerTabla_ lo dice ya.
-    const ctx = contextoAlbaranes_();
-    toast_(`Leyendo ${archivos.length} albarán(es) con Gemini…`, 'Procesar albaranes', 30);
-    const resultados = leerConGemini_(archivos, true);
-    const cfgErr = resultados.find(r => !r.ok && r.config);
-    if (cfgErr) throw new Error(cfgErr.error);
-    releerDescuadrados_(archivos, resultados, ctx.iva);
-
-    const cuenta = { creado: 0, completado: 0, actualizado: 0, reembolso: 0, duplicado: 0, abono: 0, descuadre: 0, error: 0, pendiente: 0 };
-    const descuadres = [], parecidos = [], dudas = [], mover = [];
-    let fallo = null;
-    // Las hojas sin total, primero: así la 2ª hoja de un albarán encuentra la 1ª aunque se haya escaneado antes.
-    const conTotal = i => (resultados[i].ok && !parseNumber(resultados[i].doc.total) ? 0 : 1);
-    archivos.map((_, i) => i).sort((a, b) => conTotal(a) - conTotal(b) || a - b).forEach(i => {
-      const f = archivos[i], r = resultados[i], nombre = f.getName();
-      if (fallo) { cuenta.pendiente++; return; }
-      if (!r.ok) { cuenta.pendiente++; log_('ERROR', 'procesarAlbaranes', nombre, `${r.error} (el PDF sigue en Entrada; vuelve a intentarlo)`); return; }
-      try {
-        const res = procesarDocAlbaran_(ctx, f, r.doc);
-        cuenta[res.estado]++;
-        if (res.parecido) parecidos.push(res.parecido);
-        if (res.duda) dudas.push(res.duda);
-        if (res.estado === 'descuadre') descuadres.push(`${nombre}: ${res.motivo}`);  // se queda en Entrada
-        else mover.push({ f, errores: res.estado === 'error' });
-      } catch (e) {
-        // Un fallo al escribir puede venir de un albarán anterior (Sheets avisa en la siguiente lectura): no se mueve ninguno.
-        fallo = { nombre, e };
-        cuenta.pendiente++;
-      }
+    // Leer con Gemini tarda (hasta minutos) y no toca la hoja: se hace sin el bloqueo, para que mientras tanto se pueda
+    // seguir escribiendo en la hoja. El turno evita que dos personas procesen la misma carpeta a la vez.
+    conTurno_('procesarAlbaranes', () => {
+      toast_(`Leyendo ${archivos.length} albarán(es) con Gemini…`, 'Procesar albaranes', 30);
+      const resultados = leerConGemini_(archivos, true);
+      const cfgErr = resultados.find(r => !r.ok && r.config);
+      if (cfgErr) throw new Error(cfgErr.error);
+      releerDescuadrados_(archivos, resultados, cfgNum_('IVA'));
+      conBloqueo_(60, () => guardarAlbaranesLeidos_(archivos, resultados));
     });
-    // Los PDF se mueven sólo después de guardar la hoja: si Sheets rechaza algo, lo dice aquí y no se mueve ninguno.
-    // Volver a procesar es seguro: un albarán ya guardado lleva el enlace a su PDF y se reconoce como ya registrado.
-    if (!fallo) {
-      try {
-        sincronizarPiezas_();
-        if (ctx.tocaAbonos) actualizarInformeAbonos_(ctx.piezas);
-        ordenarAlbaranes_();
-        SpreadsheetApp.flush();
-      } catch (e) { fallo = { nombre: '', e }; }
+  });
+}
+
+/** Escribe en la hoja los albaranes ya leídos y mueve sus PDF (con el bloqueo puesto). */
+function guardarAlbaranesLeidos_(archivos, resultados) {
+  const ctx = contextoAlbaranes_();
+  const cuenta = { creado: 0, completado: 0, actualizado: 0, reembolso: 0, duplicado: 0, abono: 0, descuadre: 0, error: 0, pendiente: 0 };
+  const descuadres = [], parecidos = [], dudas = [], mover = [];
+  let fallo = null;
+  // Las hojas sin total, primero: así la 2ª hoja de un albarán encuentra la 1ª aunque se haya escaneado antes.
+  const conTotal = i => (resultados[i].ok && !parseNumber(resultados[i].doc.total) ? 0 : 1);
+  archivos.map((_, i) => i).sort((a, b) => conTotal(a) - conTotal(b) || a - b).forEach(i => {
+    const f = archivos[i], r = resultados[i], nombre = f.getName();
+    if (fallo) { cuenta.pendiente++; return; }
+    if (!r.ok) { cuenta.pendiente++; log_('ERROR', 'procesarAlbaranes', nombre, `${r.error} (el PDF sigue en Entrada; vuelve a intentarlo)`); return; }
+    try {
+      const res = procesarDocAlbaran_(ctx, f, r.doc);
+      cuenta[res.estado]++;
+      if (res.parecido) parecidos.push(res.parecido);
+      if (res.duda) dudas.push(res.duda);
+      if (res.estado === 'descuadre') descuadres.push(`${nombre}: ${res.motivo}`);  // se queda en Entrada
+      else mover.push({ f, errores: res.estado === 'error' });
+    } catch (e) {
+      // Un fallo al escribir puede venir de un albarán anterior (Sheets avisa en la siguiente lectura): no se mueve ninguno.
+      fallo = { nombre, e };
+      cuenta.pendiente++;
     }
-    if (fallo) {
-      log_('ERROR', 'procesarAlbaranes', fallo.nombre, `${(fallo.e && fallo.e.stack) || fallo.e} | No se ha movido ningún PDF: siguen todos en Entrada.`);
-    } else {
-      mover.forEach(({ f, errores }) => {
-        try { if (errores) moverAErrores_(f); else moverArchivo_(f, 'CARPETA_PROCESADOS'); }
-        catch (e) { log_('AVISO', 'procesarAlbaranes', f.getName(), `No se ha podido mover el PDF: ${e.message}. La próxima vez se reconocerá como ya registrado.`); }
-      });
-    }
-    const linea = (n, txt) => (n ? `${txt}: ${n}\n` : '');
-    let msg = linea(cuenta.creado, 'Albaranes nuevos') + linea(cuenta.completado, 'Albaranes completados con su 2ª hoja') + linea(cuenta.actualizado, 'Albaranes actualizados con más líneas') + linea(cuenta.reembolso, 'Reembolsos marcados') + linea(cuenta.duplicado, 'Duplicados ignorados') +
-      linea(cuenta.abono, 'Albaranes de abono (a Líneas RM y Abonos)') + linea(cuenta.error, 'No legibles (carpeta Errores)') +
-      linea(cuenta.pendiente, 'Sin procesar, siguen en Entrada');
-    if (descuadres.length) msg += `\nNo cuadran los importes, siguen en Entrada (${descuadres.length}):\n` + descuadres.map(d => '• ' + d).join('\n') + '\n';
-    if (parecidos.length) msg += `\nParecen el mismo albarán con el nº mal leído (${parecidos.length}):\n` + parecidos.map(p => '• ' + p).join('\n') + '\n';
-    if (dudas.length) msg += `\nR sin marcar, no se sabe qué pieza es: márcala a mano en Piezas (${dudas.length}):\n` + dudas.map(d => '• ' + d).join('\n') + '\n';
-    if (fallo) msg = '⚠ No se ha podido guardar en la hoja: no se ha movido ningún PDF, siguen todos en Entrada. Detalle en Registro.';
-    else if (cuenta.error + cuenta.pendiente) msg += '\nDetalle en la pestaña Registro.';
-    log_('INFO', 'procesarAlbaranes', '', msg.trim().replace(/\n+/g, ' | '));
-    avisar_(msg.trim() || 'Nada que hacer.', 'Procesar albaranes');
-  }));
+  });
+  // Los PDF se mueven sólo después de guardar la hoja: si Sheets rechaza algo, lo dice aquí y no se mueve ninguno.
+  // Volver a procesar es seguro: un albarán ya guardado lleva el enlace a su PDF y se reconoce como ya registrado.
+  if (!fallo) {
+    try {
+      // Se vuelve a leer: las tablas en memoria no tienen lo que han escrito las fórmulas y el desplegable.
+      const tabA = leerTabla_(HOJA.ALB), alb = datosAlbaranes_(tabA);
+      sincronizarPiezas_(undefined, alb);
+      ponerEstadosTrabajos_(leerTabla_(HOJA.TRAB), tabA);
+      if (ctx.tocaAbonos) actualizarInformeAbonos_();
+      const tocados = completarPresupuestos_(leerTabla_(HOJA.PIEZAS), tabA).concat(Object.keys(alb).map(n => alb[n].trabajo));
+      ordenarAlbaranes_();
+      SpreadsheetApp.flush();
+      refrescarPestanas_(tocados);
+    } catch (e) { fallo = { nombre: '', e }; }
+  }
+  if (fallo) {
+    log_('ERROR', 'procesarAlbaranes', fallo.nombre, `${(fallo.e && fallo.e.stack) || fallo.e} | No se ha movido ningún PDF: siguen todos en Entrada.`);
+  } else {
+    mover.forEach(({ f, errores }) => {
+      try { if (errores) moverAErrores_(f); else moverArchivo_(f, 'CARPETA_PROCESADOS'); }
+      catch (e) { log_('AVISO', 'procesarAlbaranes', f.getName(), `No se ha podido mover el PDF: ${e.message}. La próxima vez se reconocerá como ya registrado.`); }
+    });
+  }
+  const linea = (n, txt) => (n ? `${txt}: ${n}\n` : '');
+  let msg = linea(cuenta.creado, 'Albaranes nuevos') + linea(cuenta.completado, 'Albaranes completados con su 2ª hoja') + linea(cuenta.actualizado, 'Albaranes actualizados con más líneas') + linea(cuenta.reembolso, 'Reembolsos marcados') + linea(cuenta.duplicado, 'Duplicados ignorados') +
+    linea(cuenta.abono, 'Albaranes de abono (a Líneas RM y Abonos)') + linea(cuenta.error, 'No legibles (carpeta Errores)') +
+    linea(cuenta.pendiente, 'Sin procesar, siguen en Entrada');
+  if (descuadres.length) msg += `\nNo cuadran los importes, siguen en Entrada (${descuadres.length}):\n` + descuadres.map(d => '• ' + d).join('\n') + '\n';
+  if (parecidos.length) msg += `\nParecen el mismo albarán con el nº mal leído (${parecidos.length}):\n` + parecidos.map(p => '• ' + p).join('\n') + '\n';
+  if (dudas.length) msg += `\nR sin marcar, no se sabe qué pieza es: márcala a mano en Piezas (${dudas.length}):\n` + dudas.map(d => '• ' + d).join('\n') + '\n';
+  if (fallo) msg = '⚠ No se ha podido guardar en la hoja: no se ha movido ningún PDF, siguen todos en Entrada. Detalle en Registro.';
+  else if (cuenta.error + cuenta.pendiente) msg += '\nDetalle en la pestaña Registro.';
+  log_('INFO', 'procesarAlbaranes', '', msg.trim().replace(/\n+/g, ' | '));
+  avisar_(msg.trim() || 'Nada que hacer.', 'Procesar albaranes');
 }
 
 /**
@@ -161,13 +173,14 @@ function procesarDocAlbaran_(ctx, archivo, doc) {
   let filaAlb;
   if (manual) {
     filaAlb = manual.row;
-    actualizarFila_(ctx.alb, filaAlb, { 'Nº albarán': num, 'Fecha albarán': aFecha_(fecha), 'Proveedor': doc.proveedor,
+    actualizarFila_(ctx.alb, filaAlb, { 'Nº albarán': num, 'Fecha albarán': aFecha_(fecha), 'Proveedor': doc.proveedor, 'Tipo': tipoAlbaran(num),
       'Ver PDF': enlacePdf_(archivo), 'Nota escaneo': ('Vinculado a la fila que ya estaba escrita a mano. ' + nota).trim() });
     log_('INFO', 'procesarAlbaranes', `${HOJA.ALB}!${filaAlb}`, `Albarán ${num} vinculado a la fila manual (misma matrícula e importe)`);
   } else {
-    const trabajo = doc.matricula ? asignarTrabajo_(ctx.trab, doc.matricula, fecha) : { num: '' };
+    // Sin matrícula no se asigna a ningún trabajo: se hace a mano escribiéndola.
+    const tipo = tipoAlbaran(num), trabajo = doc.matricula ? asignarTrabajo_(ctx.trab, doc.matricula, fecha, tipo) : { num: '' };
     anadirCoche_(ctx.coches, doc.matricula);
-    filaAlb = agregarFilas_(ctx.alb, [{ 'Fecha albarán': aFecha_(fecha), 'Proveedor': doc.proveedor, 'Nº albarán': num,
+    filaAlb = agregarFilas_(ctx.alb, [{ 'Fecha albarán': aFecha_(fecha), 'Proveedor': doc.proveedor, 'Tipo': tipo, 'Nº albarán': num,
       'Nº trabajo': trabajo.num, 'Matrícula': doc.matricula, 'Precio con IVA': doc.total, 'Ver PDF': enlacePdf_(archivo), 'Nota escaneo': nota }])[0];
     if (trabajo.num) ponerDesplegableTrabajo_(ctx.alb, filaAlb, ctx.trab, doc.matricula);
   }

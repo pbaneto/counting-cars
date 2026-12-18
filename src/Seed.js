@@ -33,7 +33,7 @@ function cargarPiloto_() {
   const trabajos = p.trabajos.map(t => {
     const plate = normPlate(t.matricula), num = nextJobNumber(jobPrefix(plate), nums);
     nums.push(num); jobDe[plate] = num;
-    return { 'Nº trabajo': num, 'Mes': mesDe(p.fecha), 'Quincena': quincenaDe(p.fecha), 'Matrícula': plate, 'Factura': t.factura == null ? '' : t.factura, 'Pagado': t.pagado === true };
+    return { 'Nº trabajo': num, 'Mes': mesDe(p.fecha), 'Quincena': quincenaDe(p.fecha), 'Matrícula': plate, 'Factura a mano': t.factura == null ? '' : t.factura, 'Pagado': t.pagado === true, 'Estado': ESTADO.ACEPTADO };
   });
   p.albaranes.forEach(a => {
     const plate = normPlate(a.matricula);

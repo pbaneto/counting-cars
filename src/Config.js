@@ -13,47 +13,66 @@ const TZ = 'Europe/Madrid';
  *  - MENOR: sólo diseño (formato, colores, fórmulas, paneles): la hoja lo reaplica sola.
  *  - PARCHE: arreglo de código que no toca la hoja.
  */
-const VERSION = '31.0.1';
+const VERSION = '32.0.0';
 
 const HOJA = {
   ALB: 'Albaranes', TRAB: 'Trabajos', PIEZAS: 'Piezas', ABONOS: 'Abonos', CUADRE: 'Cuadre RM', COCHES: 'Coches', RESUMEN: 'Resumen',
   FACT: 'Facturas RM', LINEAS: 'Líneas RM', CONFIG: 'Config', REG: 'Registro', DIAG: 'Diagnóstico',
-  CLIENTES: 'Clientes', FICHA: 'Ficha cliente', PRES: 'Presupuestos', FACTS: 'Facturas', LDOC: 'Líneas documento',
+  CLIENTES: 'Clientes', FICHA: 'Ficha cliente', LFACT: 'Líneas factura',
 };
+
+// Pestañas de antes de la 32.0.0 (un presupuesto por documento): se quedan ocultas, con otro nombre, sólo para consultar.
+const ARCHIVO = { PRES: 'Presupuestos (archivo)', FACTS: 'Facturas (archivo)', LDOC: 'Líneas documento (archivo)' };
 
 const ESQUEMA = {
   'Albaranes': {
-    cabeceras: ['Mes', 'Quincena', 'Proveedor', 'Coche', 'Cliente', 'Matrícula', 'Nº trabajo', 'Precio con IVA', 'Precio - abonos',
+    // Tipo: Compra (albarán de lo comprado) o Solicitud (precio pedido para un presupuesto, la foto de WhatsApp: no es un gasto).
+    cabeceras: ['Mes', 'Quincena', 'Proveedor', 'Tipo', 'Coche', 'Cliente', 'Matrícula', 'Nº trabajo', 'Precio con IVA', 'Precio - abonos',
       'Fecha albarán', 'Nº albarán', 'Ver PDF', 'Avisos', 'Nota escaneo'],
-    visibles: 9,  // las primeras n cabeceras; el resto se ocultan (ver ocultarColumnas_)
-    entradas: ['Fecha albarán', 'Proveedor', 'Nº albarán', 'Nº trabajo', 'Matrícula', 'Precio con IVA', 'Ver PDF', 'Nota escaneo'],
+    visibles: 10,  // las primeras n cabeceras; el resto se ocultan (ver ocultarColumnas_)
+    entradas: ['Fecha albarán', 'Proveedor', 'Tipo', 'Nº albarán', 'Nº trabajo', 'Matrícula', 'Precio con IVA', 'Ver PDF', 'Nota escaneo'],
     filasFormato: 1500,
   },
   'Trabajos': {
+    // Un trabajo = una visita del coche = UN presupuesto: sus líneas son sus filas de Piezas (Nº trabajo).
     // Mes y Quincena: valores (no fórmulas) para poder cambiarlos a mano; se rellenan con la fecha del primer albarán.
-    cabeceras: ['Mes', 'Quincena', 'Coche', 'Cliente', 'Matrícula', 'Recambios', 'Precio - abono', 'Factura', 'Beneficio', 'Pagado',
-      'Nº trabajo', 'Recambios facturables RM', 'Recambios facturables Otros', 'Avisos'],
-    visibles: 11,
-    entradas: ['Nº trabajo', 'Mes', 'Quincena', 'Matrícula', 'Factura', 'Pagado'],
+    // Estado: Presupuesto (sólo pedido precio: no cuenta en el Resumen), Aceptado o Rechazado.
+    // Factura: el total con IVA de la factura emitida o, si no hay, el del presupuesto en vivo (o «Factura a mano»).
+    // Presupuesto / Nº factura: el nº con enlace a su PDF (Enlace presupuesto / Enlace factura, ocultas).
+    // Factura a mano (oculta): importe escrito a mano en Factura (trabajos de antes de los presupuestos); manda sobre el presupuesto.
+    cabeceras: ['Mes', 'Quincena', 'Estado', 'Coche', 'Cliente', 'Matrícula', 'Recambios', 'Precio - abono', 'Factura', 'Beneficio', 'Pagado',
+      'Presupuesto', 'Nº factura', 'Nº trabajo', 'Recambios facturables RM', 'Recambios facturables Otros', 'Avisos', 'Notas presupuesto',
+      'Factura a mano', 'Enlace presupuesto', 'Enlace factura'],
+    visibles: 14,
+    entradas: ['Nº trabajo', 'Mes', 'Quincena', 'Estado', 'Matrícula', 'Pagado', 'Presupuesto', 'Nº factura', 'Notas presupuesto', 'Factura a mano',
+      'Enlace presupuesto', 'Enlace factura'],
     casillas: ['Pagado'],
     filasFormato: 800,
     filaCabecera: 4,  // filas 1-3: panel "Resumen (según filtro)" encima de la cabecera real
     cabeceraMovil: true,  // puede bajar si se insertan filas entre el panel y la cabecera (ver filaCabecera_)
   },
   'Piezas': {
+    // Piezas compradas o pedidas y, además, las líneas escritas en el presupuesto (mano de obra…: Origen «Presupuesto»,
+    // sin albarán). Las líneas del presupuesto de un trabajo son sus piezas (Nº trabajo) sin Reembolso, sin «No cobrar» y
+    // sin «Sustituida por». Nº trabajo: el de su albarán (lo pone el script); en las del presupuesto, el suyo.
     // ID: número fijo de cada pieza, lo pone el script (ver idsPiezas_). No cuenta como dato: una fila vaciada a mano que
     // conserve su ID es una fila vacía.
     // Precios: lo que me cuesta la pieza, con el descuento ya aplicado. Precio sin IVA y Precio con IVA son de la línea
-    // entera (cantidad incluida). Fecha: hoy al escribir una pieza a mano; la del albarán en las escaneadas (se puede
-    // cambiar). Mes y Quincena: las de Fecha (las pone sincronizarPiezas_), para filtrar.
-    // Ocultas al final: Origen, Abonada a mano, Precio base (PVP por unidad, sin IVA: el precio cliente por defecto del
-    // presupuesto), Dto, Fecha reembolso (la usa Abonos) e ID.
-    cabeceras: ['Mes', 'Quincena', 'Fecha', 'Reembolso', 'Matrícula', 'Nº albarán', 'Referencia pieza', 'Descripción', 'Marca', 'Cantidad', 'Precio unitario con IVA',
-      'Precio sin IVA', 'Precio con IVA', 'Proveedor', 'Avisos', 'Origen', 'Abonada a mano', 'Precio base', 'Dto', 'Fecha reembolso', 'ID'],
-    visibles: 15,
-    entradas: ['Mes', 'Quincena', 'Fecha', 'Reembolso', 'Matrícula', 'Nº albarán', 'Referencia pieza', 'Descripción', 'Marca', 'Cantidad', 'Precio unitario con IVA',
-      'Precio sin IVA', 'Precio con IVA', 'Proveedor', 'Origen', 'Abonada a mano', 'Precio base', 'Dto', 'Fecha reembolso'],
-    casillas: ['Reembolso'],
+    // entera (cantidad incluida). Precio cliente unitario: lo que paga el cliente por unidad, sin IVA (valor: al crear la
+    // pieza, su PVP; lo cambia Jesús en el presupuesto). Fecha: hoy al escribir una pieza a mano; la del albarán en las
+    // escaneadas (se puede cambiar). Mes y Quincena: las de Fecha (las pone sincronizarPiezas_), para filtrar.
+    // Ocultas al final: Origen, Abonada a mano, Precio base (PVP por unidad, sin IVA), Dto, Fecha reembolso, ID, No cobrar
+    // (quitada del presupuesto), Sustituida por (pieza de una solicitud que ya se ha comprado: ID de la comprada),
+    // Concepto cliente y Cantidad cliente (lo que sale en el presupuesto si no es la Descripción o la Cantidad compradas:
+    // éstas no se tocan, sirven para los abonos y el coste) y Total cliente (fórmula: la línea en el presupuesto, con IVA).
+    cabeceras: ['Mes', 'Quincena', 'Fecha', 'Reembolso', 'Matrícula', 'Nº trabajo', 'Nº albarán', 'Referencia pieza', 'Descripción', 'Marca', 'Cantidad',
+      'Precio unitario con IVA', 'Precio sin IVA', 'Precio con IVA', 'Precio cliente unitario', 'Proveedor', 'Avisos', 'Origen', 'Abonada a mano',
+      'Precio base', 'Dto', 'Fecha reembolso', 'ID', 'No cobrar', 'Sustituida por', 'Concepto cliente', 'Cantidad cliente', 'Total cliente'],
+    visibles: 17,
+    entradas: ['Mes', 'Quincena', 'Fecha', 'Reembolso', 'Matrícula', 'Nº trabajo', 'Nº albarán', 'Referencia pieza', 'Descripción', 'Marca', 'Cantidad',
+      'Precio unitario con IVA', 'Precio sin IVA', 'Precio con IVA', 'Precio cliente unitario', 'Proveedor', 'Origen', 'Abonada a mano', 'Precio base',
+      'Dto', 'Fecha reembolso', 'Sustituida por', 'Concepto cliente', 'Cantidad cliente'],
+    casillas: ['Reembolso', 'No cobrar'],
     filasFormato: 4000,
   },
   'Coches': {
@@ -67,38 +86,16 @@ const ESQUEMA = {
     entradas: ['Nombre', 'Nombre fiscal', 'NIF', 'Teléfono', 'Email', 'Dirección', 'CP', 'Población', 'Notas'],
     filasFormato: 600,
   },
-  'Presupuestos': {
-    // Una fila por presupuesto: nº al crearlo (P-2026-0001) y totales por fórmula sobre sus líneas.
-    // IDs incluidos (oculta): las piezas y albaranes que ya se han puesto alguna vez en sus líneas. Al reabrirlo sólo se
-    // añade lo que no está ahí: una línea borrada a mano no vuelve.
-    // Notas: texto libre a mano; si tiene algo, sale en el PDF debajo de los totales.
-    // Cliente: el del coche en Coches (fórmula por Matrícula); no se escribe a mano.
-    // Mes trabajo: el Mes de su trabajo en Trabajos (fórmula); un presupuesto de diciembre puede ser de un trabajo de noviembre.
-    cabeceras: ['Nº', 'Fecha', 'Cliente', 'Matrícula', 'Nº trabajo', 'Mes trabajo', 'Base imponible', 'IVA', 'Total', 'Estado', 'Ver PDF',
-      'Factura', 'Avisos', 'Notas', 'Enlace PDF', 'IDs incluidos'],
-    visibles: 14,
-    entradas: ['Nº', 'Fecha', 'Matrícula', 'Nº trabajo', 'Estado', 'Ver PDF', 'Factura', 'Avisos', 'Notas', 'Enlace PDF', 'IDs incluidos'],
+  'Líneas factura': {
+    // Libro de facturas emitidas: una fila por línea de cada factura, copiada al emitirla y nunca regenerada (las filas se
+    // protegen con aviso). Base, IVA y Total son valores de la línea. Estado: vacío o «Anulada» (la factura no se borra:
+    // su nº se queda, la numeración no puede tener huecos). El total de una factura = suma de sus líneas.
+    cabeceras: ['Nº factura', 'Fecha', 'Nº trabajo', 'Matrícula', 'Cliente', 'Concepto', 'Cantidad', 'Precio unitario', 'Base', 'IVA', 'Total',
+      'Estado', 'Ver PDF', 'ID pieza'],
+    visibles: 13,
+    entradas: ['Nº factura', 'Fecha', 'Nº trabajo', 'Matrícula', 'Cliente', 'Concepto', 'Cantidad', 'Precio unitario', 'Base', 'IVA', 'Total',
+      'Estado', 'Ver PDF', 'ID pieza'],
     filasFormato: 0,
-  },
-  'Facturas': {
-    // Nº correlativo al emitirla (F-2026-0001); totales y datos del cliente copiados como valores y PDF en Drive.
-    // Estado: vacío, o "Anulada" (la fila y su nº se quedan: la numeración no puede tener huecos).
-    cabeceras: ['Nº', 'Fecha', 'Cliente', 'Matrícula', 'Nº trabajo', 'Base imponible', 'IVA', 'Total', 'Ver PDF', 'Presupuesto',
-      'Estado', 'Avisos', 'Nombre fiscal', 'NIF', 'Dirección', 'Enlace PDF'],
-    visibles: 12,
-    entradas: ['Nº', 'Fecha', 'Cliente', 'Matrícula', 'Nº trabajo', 'Base imponible', 'IVA', 'Total', 'Ver PDF', 'Presupuesto', 'Estado', 'Avisos',
-      'Nombre fiscal', 'NIF', 'Dirección', 'Enlace PDF'],
-    filasFormato: 0,
-  },
-  'Líneas documento': {
-    filaCabecera: 3,  // filas 1-2 vacías (eran los totales del documento abierto, antes de las pestañas de edición)
-    // Lo que paga el cliente por unidad es «Precio cliente unitario» (sin IVA): al crear la línea, el PVP de la pieza; se
-    // cambia a mano. Precio cliente (+ IVA) y Mi precio (+ IVA): de la línea entera (cantidad incluida); mi precio no sale
-    // en el PDF. Oculta: ID pieza (de qué pieza es cada línea). La pestaña entera está oculta: se edita en la de cada documento.
-    cabeceras: ['Nº documento', 'Concepto', 'Cantidad', 'Precio cliente unitario', 'Precio cliente', 'Precio cliente + IVA', 'Mi precio', 'Mi precio + IVA', 'ID pieza'],
-    visibles: 8,
-    entradas: ['Nº documento', 'Concepto', 'Cantidad', 'Precio cliente unitario', 'Mi precio', 'ID pieza'],
-    filasFormato: 3000,
   },
   'Facturas RM': {
     cabeceras: ['Nº factura', 'Fecha factura', 'Año', 'Mes', 'Quincena', 'Base imponible', 'IVA', 'Total', 'Estado', 'Ver PDF', 'Procesada el', 'Nº albaranes'],
@@ -145,7 +142,7 @@ const CONFIG_DEFECTO = [
   ['CARPETA_PRESUPUESTOS', '', 'ID de la carpeta Taller/Presupuestos de Drive (se busca o se crea sola). Dentro, una carpeta por año'],
   ['SERIE_FACTURAS', 'F', 'Serie de las facturas: F → F-2026-0001. Debe ser distinta de la de cualquier factura emitida antes por otro programa'],
   ['SERIE_PRESUPUESTOS', 'P', 'Serie de los presupuestos: P → P-2026-0001'],
-  ['PRECIO_HORA', 0, 'Precio sin IVA de la línea de mano de obra que se añade a cada presupuesto (luego se cambia a mano)'],
+  ['PRECIO_HORA', 0, 'Precio sin IVA de la línea de mano de obra que se añade al abrir un presupuesto por primera vez (luego se cambia a mano)'],
   ['TALLER_NOMBRE', '', 'Nombre o razón social del taller (sale en los PDF)'],
   ['TALLER_NIF', '', 'NIF del taller'],
   ['TALLER_DIRECCION', '', 'Dirección completa del taller'],
@@ -174,6 +171,12 @@ const CUADRE = {
 };
 
 const ESTADOS_ABONO = ['Abonada', 'Abonada (a mano)', 'Sin abonar', 'Sin solicitar'];
+const TIPO = { COMPRA: 'Compra', SOLICITUD: 'Solicitud' };
+const ESTADO = { PRESUPUESTO: 'Presupuesto', ACEPTADO: 'Aceptado', RECHAZADO: 'Rechazado' };
+const ANULADA = 'Anulada';
+// Origen de una fila de Piezas: escaneada, escrita a mano en Piezas, escrita en el presupuesto, o la línea que representa
+// a un albarán que no tiene piezas (su importe sin desglosar, para que salga en el presupuesto).
+const ORIGEN = { ESCANEO: 'Escaneo', MANUAL: 'Manual', PRESUPUESTO: 'Presupuesto', SIN_DESGLOSE: 'Sin desglose' };
 // Colores de estado, los mismos en todas las pestañas: suaves, legibles con texto negro y comprobados para daltonismo
 // (protanopía, deuteranopía y tritanopía: ΔE ≥ 11 entre cualquier pareja). gris = columna que no se edita (calculada o del script): gris azulado, distinto del blanco de un vistazo.
 const COLORES = {
@@ -202,7 +205,7 @@ const GRUPOS = {
 const GRUPO_HOJA = {
   [HOJA.ALB]: 'taller', [HOJA.TRAB]: 'taller', [HOJA.PIEZAS]: 'taller', [HOJA.COCHES]: 'taller',
   [HOJA.ABONOS]: 'rm', [HOJA.CUADRE]: 'rm', [HOJA.FACT]: 'rm', [HOJA.LINEAS]: 'rm',
-  [HOJA.CLIENTES]: 'clientes', [HOJA.FICHA]: 'clientes', [HOJA.PRES]: 'clientes', [HOJA.FACTS]: 'clientes', [HOJA.LDOC]: 'clientes',
+  [HOJA.CLIENTES]: 'clientes', [HOJA.FICHA]: 'clientes', [HOJA.LFACT]: 'clientes',
   [HOJA.RESUMEN]: 'resumen', [HOJA.CONFIG]: 'sistema', [HOJA.REG]: 'sistema', [HOJA.DIAG]: 'sistema',
 };
 function grupo_(nombre) { return GRUPOS[GRUPO_HOJA[nombre] || 'sistema']; }
