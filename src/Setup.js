@@ -5,7 +5,7 @@
  * Se aplica solo cuando cambia la versión del código (ver Version.js); repararFormulas (desde el editor) lo fuerza.
  */
 
-const ORDEN_HOJAS = [HOJA.ALB, HOJA.TRAB, HOJA.PIEZAS, HOJA.ABONOS, HOJA.CUADRE, HOJA.COCHES, HOJA.CLIENTES, HOJA.FICHA, HOJA.PRES, HOJA.FACTS, HOJA.LDOC,
+const ORDEN_HOJAS = [HOJA.ALB, HOJA.TRAB, HOJA.PIEZAS, HOJA.ABONOS, HOJA.CUADRE, HOJA.COCHES, HOJA.CLIENTES, HOJA.FICHA, HOJA.LFACT,
   HOJA.RESUMEN, HOJA.FACT, HOJA.LINEAS, HOJA.CONFIG, HOJA.REG];
 
 /** true sólo al preparar una hoja nueva (setup): es cuando se ponen los anchos de columna. */
@@ -49,7 +49,6 @@ function aplicarDiseno_() {
   montarFicha_(); crono.paso('Ficha cliente');
   ORDEN_HOJAS.forEach(n => hoja_(n).setTabColor(grupo_(n).pestana));
   instalarTriggers_(); crono.paso('triggers');
-  ocultarLineas_();
   log_('INFO', 'aplicarDiseno', '', crono.fin());
 }
 
@@ -129,7 +128,7 @@ function prepararConfig_() {
  */
 function prepararTablas_(crono) {
   const paso = etiqueta => crono && crono.paso(etiqueta);
-  const ss = ss_(), TABLAS = ['Albaranes', 'Trabajos', 'Piezas', 'Coches', 'Clientes', 'Presupuestos', 'Facturas', 'Líneas documento', 'Facturas RM', 'Líneas RM', 'Registro'];
+  const ss = ss_(), TABLAS = ['Albaranes', 'Trabajos', 'Piezas', 'Coches', 'Clientes', 'Líneas factura', 'Facturas RM', 'Líneas RM', 'Registro'];
   const leido = {};
   const leer = (sh, conFormulas) => { const rango = sh.getDataRange(); return { valores: rango.getValues(), formulas: conFormulas ? rango.getFormulas() : null }; };
   TABLAS.forEach(nombre => {
@@ -153,9 +152,8 @@ function prepararTablas_(crono) {
   TABLAS.forEach(nombre => { const o = {}; ESQUEMA[nombre].cabeceras.forEach((h, i) => { o[h] = colLetra_(i + 1); }); _letras[nombre] = o; });
   paso('cabeceras');
   // Si se ha escrito alguna cabecera (pestaña recién creada), lo leído ya no vale: escribirFormulas_ vuelve a leer.
-  ['Albaranes', 'Trabajos', 'Piezas', 'Líneas RM', 'Clientes', 'Líneas documento'].forEach(nombre => { escribirFormulas_(nombre, cabNuevas ? null : leido[nombre]); paso(`fórmulas ${nombre}`); });
-  [['Albaranes', formatoAlbaranes_], ['Trabajos', formatoTrabajos_], ['Piezas', formatoPiezas_], ['Coches', formatoCoches_], ['Clientes', formatoClientes_], ['Presupuestos', formatoPresupuestos_], ['Facturas', formatoFacturasTaller_],
-    ['Líneas documento', formatoLineasDoc_],
+  ['Albaranes', 'Trabajos', 'Piezas', 'Líneas RM', 'Clientes'].forEach(nombre => { escribirFormulas_(nombre, cabNuevas ? null : leido[nombre]); paso(`fórmulas ${nombre}`); });
+  [['Albaranes', formatoAlbaranes_], ['Trabajos', formatoTrabajos_], ['Piezas', formatoPiezas_], ['Coches', formatoCoches_], ['Clientes', formatoClientes_], ['Líneas factura', formatoLineasFactura_],
     ['Facturas RM', formatoFacturas_], ['Líneas RM', formatoLineas_], ['Registro', formatoRegistro_]].forEach(([nombre, fn]) => { fn(); paso(`formato ${nombre}`); });
 }
 
@@ -287,9 +285,13 @@ function reordenarColumnas_(nombre) {
   ocultarColumnas_(sh);
 }
 
+/** Oculta las columnas detrás de las `visibles` primeras y las de `ocultas`; enseña las demás (por si cambian de sitio). */
 function ocultarColumnas_(sh) {
   const esq = ESQUEMA[sh.getName()];
+  if (!esq.visibles && !esq.ocultas) return;
+  sh.showColumns(1, esq.cabeceras.length);
   if (esq.visibles) sh.hideColumns(esq.visibles + 1, esq.cabeceras.length - esq.visibles);
+  (esq.ocultas || []).forEach(h => sh.hideColumns(esq.cabeceras.indexOf(h) + 1, 1));
 }
 
 /**
@@ -313,9 +315,16 @@ function colFmt_(sh, h, n, o, filaCab) {
 
 
 
+/** color: un color de fondo, o un estilo de ESTILO_ESTADO ({fondo, texto}). */
 function regla_(sh, a1, formula, color) {
-  const f = loc_(formula);
-  return { formula: f, regla: SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied(f).setBackground(color).setRanges([sh.getRange(a1)]).build() };
+  const f = loc_(formula), b = SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied(f);
+  if (typeof color === 'string') b.setBackground(color);
+  else {
+    if (color.fondo) b.setBackground(color.fondo);
+    if (color.texto) b.setFontColor(color.texto);
+    if (color.negrita) b.setBold(true);
+  }
+  return { formula: f, regla: b.setRanges([sh.getRange(a1)]).build() };
 }
 
 const FMT = { fecha: 'dd/mm/yyyy', fechaHora: 'dd/mm/yyyy hh:mm', euro: '#,##0.00 "€"', euroSigno: '#,##0.00 "€";[Red]-#,##0.00 "€"', texto: '@', pct: '0.##%' };
@@ -333,6 +342,7 @@ function formatoAlbaranes_() {
   colFmt_(sh, 'Mes', n, { gris: true, ancho: 70 });
   colFmt_(sh, 'Quincena', n, { gris: true, ancho: 75 });
   colFmt_(sh, 'Proveedor', n, { validacion: listaValidacion_(['RM', 'Otros']), ancho: 85 });
+  colFmt_(sh, 'Tipo', n, { validacion: listaValidacion_([TIPO.COMPRA, TIPO.SOLICITUD]), ancho: 90 });
   colFmt_(sh, 'Nº albarán', n, { fmt: FMT.texto, ancho: 95 });
   colFmt_(sh, 'Nº trabajo', n, { ancho: 95 });
   colFmt_(sh, 'Matrícula', n, { validacion: matriculaValidacion_(), ancho: 100 });
@@ -351,6 +361,7 @@ function formatoAlbaranes_() {
     regla_(sh, R('Coche'), `=LEFT($${l['Coche']}2,1)="⚠"`, COLORES.aviso),
     regla_(sh, R('Proveedor'), `=$${l['Proveedor']}2="RM"`, COLORES.rm),
     regla_(sh, R('Proveedor'), `=$${l['Proveedor']}2="Otros"`, COLORES.otros),
+    regla_(sh, R('Tipo'), `=$${l['Tipo']}2="${TIPO.SOLICITUD}"`, ESTILO_ESTADO.pendiente),
   ]);
 }
 
@@ -369,18 +380,28 @@ function formatoTrabajos_() {
   cf('Precio - abono', { fmt: FMT.euro, gris: true, ancho: 150 });
   cf('Recambios facturables RM', { fmt: FMT.euro, gris: true, ancho: 130 });
   cf('Recambios facturables Otros', { fmt: FMT.euro, gris: true, ancho: 130 });
+  // Factura es una fórmula, pero se puede escribir encima un importe (pasa a «Factura a mano»): no va en gris.
   cf('Factura', { fmt: FMT.euro, ancho: 110 });
   cf('Beneficio', { fmt: FMT.euroSigno, gris: true, ancho: 110 });
   cf('Pagado', { ancho: 80 });
+  cf('Estado', { validacion: listaValidacion_([ESTADO.PRESUPUESTO, ESTADO.ACEPTADO, ESTADO.RECHAZADO]), ancho: 105 });
+  sh.getRange(fc + 1, colDe_(sh, 'Estado'), n, 1).setHorizontalAlignment('center');
+  cf('Presupuesto', { gris: true, ancho: 110 });
+  cf('Nº factura', { gris: true, ancho: 110 });
+  cf('Notas presupuesto', { ancho: 260 });
+  cf('Factura a mano', { fmt: FMT.euro, ancho: 110 });
   cf('Avisos', { gris: true, ancho: 340 });
   if (_hojaNueva) ocultarColumnas_(sh);
+  sh.showColumns(colDe_(sh, 'Nº trabajo'), 1);  // se usa siempre: nunca oculta
   const R = h => `${l[h]}${fc + 1}:${l[h]}${fc + n}`;
   ponerReglas_(sh, [
-    regla_(sh, R('Pagado'), `=AND($${l['Nº trabajo']}${fc + 1}<>"",$${l['Pagado']}${fc + 1}<>TRUE)`, COLORES.error),
-    regla_(sh, R('Pagado'), `=$${l['Pagado']}${fc + 1}=TRUE`, COLORES.ok),
+    regla_(sh, R('Pagado'), `=AND($${l['Nº trabajo']}${fc + 1}<>"",$${l['Pagado']}${fc + 1}<>TRUE)`, ESTILO_ESTADO.pendiente),
+    regla_(sh, R('Pagado'), `=$${l['Pagado']}${fc + 1}=TRUE`, ESTILO_ESTADO.hecho),
     regla_(sh, R('Avisos'), `=LEFT($${l['Avisos']}${fc + 1},1)="⚠"`, COLORES.aviso),
     regla_(sh, R('Avisos'), `=LEFT($${l['Avisos']}${fc + 1},1)="ℹ"`, COLORES.info),
     regla_(sh, R('Coche'), `=LEFT($${l['Coche']}${fc + 1},1)="⚠"`, COLORES.aviso),
+    regla_(sh, R('Estado'), `=$${l['Estado']}${fc + 1}="${ESTADO.PRESUPUESTO}"`, ESTILO_ESTADO.pendiente),
+    regla_(sh, R('Estado'), `=$${l['Estado']}${fc + 1}="${ESTADO.RECHAZADO}"`, ESTILO_ESTADO.anulado),
   ]);
   panelResumenTrabajos_(sh, n, l, fc);
 }
@@ -421,26 +442,42 @@ function panelResumenTrabajos_(sh, n, l, fc) {
 
 function formatoPiezas_() {
   const sh = hoja_(HOJA.PIEZAS), n = ESQUEMA['Piezas'].filasFormato, l = letras_(HOJA.PIEZAS);
+  colFmt_(sh, 'Mes', n, { gris: true, ancho: 60 });
+  colFmt_(sh, 'Quincena', n, { fmt: '0', gris: true, ancho: 75 });
+  sh.getRange(2, colDe_(sh, 'Quincena'), n, 1).setHorizontalAlignment('center');
+  colFmt_(sh, 'Fecha', n, { fmt: FMT.fecha, validacion: fechaValidacion_(), ancho: 90 });
   colFmt_(sh, 'Reembolso', n, { ancho: 85 });
-  colFmt_(sh, 'Matrícula', n, { gris: true, ancho: 100 });
+  colFmt_(sh, 'Matrícula', n, { blanco: true, ancho: 100 });
   colFmt_(sh, 'Nº albarán', n, { fmt: FMT.texto, ancho: 95 });
   colFmt_(sh, 'Referencia pieza', n, { ancho: 150 });
   colFmt_(sh, 'Descripción', n, { ancho: 300 });
   colFmt_(sh, 'Marca', n, { ancho: 100 });
   colFmt_(sh, 'Cantidad', n, { ancho: 75 });
-  colFmt_(sh, 'Precio base', n, { fmt: FMT.euro, ancho: 100 });
-  colFmt_(sh, 'Dto', n, { fmt: FMT.pct, ancho: 100 });
-  colFmt_(sh, 'Precio descontado sin IVA', n, { fmt: FMT.euro, ancho: 130 });
-  colFmt_(sh, 'Precio descontado con IVA', n, { fmt: FMT.euro, gris: true, ancho: 130 });
-  colFmt_(sh, 'Fecha reembolso', n, { fmt: FMT.fecha, ancho: 110 });
+  colFmt_(sh, 'Precio unitario con IVA', n, { fmt: FMT.euro, blanco: true, ancho: 130 });
+  colFmt_(sh, 'Precio sin IVA', n, { fmt: FMT.euro, blanco: true, ancho: 110 });
+  colFmt_(sh, 'Precio con IVA', n, { fmt: FMT.euro, blanco: true, ancho: 110 });
   colFmt_(sh, 'Abonada a mano', n, { fmt: FMT.fecha, validacion: fechaValidacion_(), ancho: 110 });
-  colFmt_(sh, 'Proveedor', n, { gris: true, ancho: 85 });
+  colFmt_(sh, 'Proveedor', n, { blanco: true, validacion: listaValidacion_(['RM', 'Otros']), ancho: 85 });
   colFmt_(sh, 'Origen', n, { ancho: 80 });
   colFmt_(sh, 'Avisos', n, { gris: true, ancho: 340 });
+  colFmt_(sh, 'Precio base', n, { fmt: FMT.euro, ancho: 100 });
+  colFmt_(sh, 'Dto', n, { fmt: FMT.pct, ancho: 100 });
+  colFmt_(sh, 'Fecha reembolso', n, { fmt: FMT.fecha, ancho: 110 });
   colFmt_(sh, 'ID', n, { gris: true, ancho: 60 });
+  colFmt_(sh, 'Nº trabajo', n, { blanco: true, ancho: 95 });
+  colFmt_(sh, 'Precio cliente unitario', n, { fmt: FMT.euro, ancho: 130 });
+  colFmt_(sh, 'No cobrar', n, { ancho: 85 });
+  colFmt_(sh, 'Sustituida por', n, { ancho: 100 });
+  colFmt_(sh, 'Concepto cliente', n, { ancho: 260 });
+  colFmt_(sh, 'Cantidad cliente', n, { ancho: 90 });
+  colFmt_(sh, 'Total cliente', n, { fmt: FMT.euro, gris: true, ancho: 110 });
+  ocultarColumnas_(sh);
   const ult = colLetra_(ESQUEMA['Piezas'].cabeceras.length);
   ponerReglas_(sh, [
+    regla_(sh, `A2:${ult}${n + 1}`, `=OR($${l['No cobrar']}2=TRUE,$${l['Sustituida por']}2<>"")`, ESTILO_ESTADO.apagado),
     regla_(sh, `A2:${ult}${n + 1}`, `=$${l['Reembolso']}2=TRUE`, COLORES.resaltado),
+    regla_(sh, `${l['Proveedor']}2:${l['Proveedor']}${n + 1}`, `=$${l['Proveedor']}2="RM"`, COLORES.rm),
+    regla_(sh, `${l['Proveedor']}2:${l['Proveedor']}${n + 1}`, `=$${l['Proveedor']}2="Otros"`, COLORES.otros),
     regla_(sh, `${l['Avisos']}2:${l['Avisos']}${n + 1}`, `=$${l['Avisos']}2<>""`, COLORES.aviso),
   ]);
 }
@@ -471,94 +508,28 @@ function formatoClientes_() {
   ponerReglas_(sh, [regla_(sh, `A2:A${n + 1}`, `=AND($A2<>"",COUNTIF($A:$A,$A2)>1)`, COLORES.aviso)]);  // nombre repetido
 }
 
-function formatoPresupuestos_() {
-  const sh = hoja_(HOJA.PRES), n = 2000, l = letras_(HOJA.PRES);
-  colFmt_(sh, 'Nº', n, { fmt: FMT.texto, ancho: 110 });
+function formatoLineasFactura_() {
+  const sh = hoja_(HOJA.LFACT), l = letras_(HOJA.LFACT), n = Math.max(sh.getMaxRows() - 1, 1);
+  colFmt_(sh, 'Nº factura', n, { fmt: FMT.texto, ancho: 110 });
   colFmt_(sh, 'Fecha', n, { fmt: FMT.fecha, ancho: 95 });
-  colFmt_(sh, 'Cliente', n, { ancho: 170 });
-  colFmt_(sh, 'Matrícula', n, { ancho: 95 });
   colFmt_(sh, 'Nº trabajo', n, { ancho: 90 });
-  colFmt_(sh, 'Base imponible', n, { fmt: FMT.euro, gris: true, ancho: 110 });
-  colFmt_(sh, 'IVA', n, { fmt: FMT.euro, gris: true, ancho: 90 });
-  colFmt_(sh, 'Total', n, { fmt: FMT.euro, gris: true, ancho: 100 });
-  colFmt_(sh, 'Estado', n, { ancho: 100, validacion: SpreadsheetApp.newDataValidation().requireValueInList(ESTADOS_DOC, true).setAllowInvalid(true).build() });
-  colFmt_(sh, 'Ver PDF', n, { ancho: 75 });
-  colFmt_(sh, 'Factura', n, { fmt: FMT.texto, ancho: 110 });
-  colFmt_(sh, 'Avisos', n, { ancho: 300 });
-  ocultarColumnas_(sh);
-  ponerReglas_(sh, [regla_(sh, `${l['Avisos']}2:${l['Avisos']}${n + 1}`, `=LEFT($${l['Avisos']}2,1)="⚠"`, COLORES.aviso)]);
-}
-
-function formatoFacturasTaller_() {
-  const sh = hoja_(HOJA.FACTS), n = 2000, l = letras_(HOJA.FACTS);
-  colFmt_(sh, 'Nº', n, { fmt: FMT.texto, ancho: 110 });
-  colFmt_(sh, 'Fecha', n, { fmt: FMT.fecha, ancho: 95 });
-  colFmt_(sh, 'Cliente', n, { ancho: 170 });
   colFmt_(sh, 'Matrícula', n, { ancho: 95 });
-  colFmt_(sh, 'Nº trabajo', n, { ancho: 90 });
-  colFmt_(sh, 'Base imponible', n, { fmt: FMT.euro, ancho: 110 });
-  colFmt_(sh, 'IVA', n, { fmt: FMT.euro, ancho: 90 });
-  colFmt_(sh, 'Total', n, { fmt: FMT.euro, ancho: 100 });
-  colFmt_(sh, 'Ver PDF', n, { ancho: 75 });
-  colFmt_(sh, 'Presupuesto', n, { fmt: FMT.texto, ancho: 110 });
+  colFmt_(sh, 'Cliente', n, { ancho: 170 });
+  colFmt_(sh, 'Concepto', n, { ancho: 300 });
+  colFmt_(sh, 'Cantidad', n, { ancho: 75 });
+  ['Precio unitario', 'Base', 'IVA', 'Total'].forEach(h => colFmt_(sh, h, n, { fmt: FMT.euro, ancho: 100 }));
   colFmt_(sh, 'Estado', n, { ancho: 90 });
-  colFmt_(sh, 'Avisos', n, { ancho: 300 });
+  sh.getRange(2, colDe_(sh, 'Estado'), n, 1).setHorizontalAlignment('center');
+  colFmt_(sh, 'Ver PDF', n, { ancho: 75 });
+  colFmt_(sh, 'ID pieza', n, { fmt: FMT.texto, gris: true, ancho: 70 });
   ocultarColumnas_(sh);
+  fijarFilas_(sh, 1);
+  if (!sh.getFilter()) sh.getRange(1, 1, sh.getMaxRows(), ESQUEMA[HOJA.LFACT].cabeceras.length).createFilter();
+  // Anulada: Estado en rojo y el resto de la fila en gris (las reglas van en orden: la primera que cumple, manda).
   ponerReglas_(sh, [
-    regla_(sh, `${l['Avisos']}2:${l['Avisos']}${n + 1}`, `=LEFT($${l['Avisos']}2,1)="⚠"`, COLORES.aviso),
-    regla_(sh, `${l['Estado']}2:${l['Estado']}${n + 1}`, `=$${l['Estado']}2="${ANULADA}"`, COLORES.error),
+    regla_(sh, `${l['Estado']}2:${l['Estado']}${n + 1}`, `=$${l['Estado']}2="${ANULADA}"`, ESTILO_ESTADO.anulado),
+    regla_(sh, `A2:${l['ID pieza']}${n + 1}`, `=$${l['Estado']}2="${ANULADA}"`, ESTILO_ESTADO.apagado),
   ]);
-}
-
-function formatoLineasDoc_() {
-  const sh = hoja_(HOJA.LDOC), n = ESQUEMA['Líneas documento'].filasFormato, fc = filaCab_(HOJA.LDOC);
-  const cf = (h, o) => colFmt_(sh, h, n, o, fc);
-  // En blanco lo que se escribe; en gris lo que no se toca (lo que viene de la pieza y lo calculado).
-  cf('Nº documento', { fmt: FMT.texto, blanco: true });
-  cf('Concepto', { blanco: true });
-  cf('Cantidad', { blanco: true });
-  cf('Precio original', { fmt: FMT.euro, gris: true });
-  cf('Precio original + IVA', { fmt: FMT.euro, gris: true });
-  cf('Mi descuento', { fmt: FMT.pct, gris: true });
-  cf('Mi precio', { fmt: FMT.euro, gris: true });
-  cf('Mi precio + IVA', { fmt: FMT.euro, gris: true });
-  cf('IVA', { fmt: FMT.euro, gris: true });
-  cf('Precio cliente', { fmt: FMT.euro, blanco: true });
-  cf('Total', { fmt: FMT.euro, gris: true });
-  panelTotalesDocumento_(sh, letras_(HOJA.LDOC), fc);
-  ajustarAnchosLineas_(sh);
-}
-
-/**
- * Anchos de «Líneas documento» a la medida de lo que hay escrito, títulos incluidos (se rehacen cada vez que se abre un
- * documento). Con el ajuste de texto puesto, el autoajuste parte los títulos en dos líneas en vez de ensanchar la columna.
- */
-function ajustarAnchosLineas_(sh) {
-  const n = ESQUEMA['Líneas documento'].cabeceras.length;
-  sh.getRange(filaCab_(HOJA.LDOC), 1, 1, n).setWrap(false);
-  sh.autoResizeColumns(1, n);
-  // El autoajuste a veces deja el título (en negrita) cortado: nunca más estrecha que su título.
-  ESQUEMA['Líneas documento'].cabeceras.forEach((h, i) => {
-    const minimo = Math.ceil(h.length * 8 + 24);
-    if (sh.getColumnWidth(i + 1) < minimo) sh.setColumnWidth(i + 1, minimo);
-  });
-}
-
-/**
- * Encima de la cabecera de «Líneas documento»: base, IVA y total de las filas visibles, y la pestaña se abre con sólo
- * las líneas de un documento a la vista (mostrarLineas_), así que son los totales de ese documento.
- * Va en las columnas A-C: Presupuestos suma el IVA de la columna entera filtrando por el Nº de la columna A, y un
- * número aquí nunca coincide con un Nº de documento.
- */
-function panelTotalesDocumento_(sh, l, fc) {
-  // SUBTOTAL(109) no cuenta las filas ocultas: sólo suma las del documento abierto.
-  const suma = h => `=SUBTOTAL(109,$${l[h]}$${fc + 1}:$${l[h]})`;
-  const cols = [['Total sin IVA', '=C2-B2'], ['IVA', suma('IVA')], ['Total con IVA', suma('Total')]];
-  sh.getRange(1, 1, fc - 1, sh.getMaxColumns()).breakApart().clearContent().clearFormat().clearDataValidations();
-  sh.getRange(1, 1, 1, cols.length).setValues([cols.map(c => c[0])])
-    .setBackground(colorCab_(sh.getName())).setFontColor('#ffffff').setFontWeight('bold').setHorizontalAlignment('center');
-  sh.getRange(2, 1, 1, cols.length).setValues([cols.map(c => loc_(c[1]))]).setNumberFormat(FMT.euro)
-    .setHorizontalAlignment('center').setFontWeight('bold').setFontSize(11);
 }
 
 function fijarColumnas_(sh, n) { if (sh.getFrozenColumns() < n) sh.setFrozenColumns(n); }
@@ -568,7 +539,7 @@ function fijarColumnas_(sh, n) { if (sh.getFrozenColumns() < n) sh.setFrozenColu
  * Secciones una al lado de otra para que ninguna lista pise a la de debajo al crecer. No guarda datos (sólo B1).
  */
 function montarFicha_() {
-  const sh = hoja_(HOJA.FICHA), t = letras_(HOJA.TRAB), cc = letras_(HOJA.COCHES), p = letras_(HOJA.PRES), fa = letras_(HOJA.FACTS);
+  const sh = hoja_(HOJA.FICHA), t = letras_(HOJA.TRAB), cc = letras_(HOJA.COCHES);
   const cab = colorCab_(HOJA.FICHA);
   const cliente = sh.getRange('B1').getValue();
   sh.getRange('A1:Z3').clearContent();
@@ -576,25 +547,29 @@ function montarFicha_() {
   if (cliente !== '') sh.getRange('B1').setValue(cliente);
   sh.getRange('B1').setDataValidation(SpreadsheetApp.newDataValidation().requireValueInRange(hoja_(HOJA.CLIENTES).getRange('A2:A'), true).setAllowInvalid(true).build())
     .setBackground('#fff8c4').setFontWeight('bold').setFontSize(12);
+  const col = h => `Trabajos!$${t[h]}:$${t[h]}`, aceptados = `${col('Cliente')},$B$1,${col('Estado')},"${ESTADO.ACEPTADO}"`;
   sh.getRange('D1').setValue('Pendiente de cobro');
-  sh.getRange('E1').setFormula(loc_(`=IF($B$1="","",SUMIFS(Trabajos!$${t['Factura']}:$${t['Factura']},Trabajos!$${t['Cliente']}:$${t['Cliente']},$B$1,Trabajos!$${t['Pagado']}:$${t['Pagado']},FALSE))`)).setNumberFormat(FMT.euro).setFontWeight('bold');
+  sh.getRange('E1').setFormula(loc_(`=IF($B$1="","",SUMIFS(${col('Factura')},${aceptados},${col('Pagado')},FALSE))`)).setNumberFormat(FMT.euro).setFontWeight('bold');
   sh.getRange('G1').setValue('Facturado (todo)');
-  sh.getRange('H1').setFormula(loc_(`=IF($B$1="","",SUMIFS(Trabajos!$${t['Factura']}:$${t['Factura']},Trabajos!$${t['Cliente']}:$${t['Cliente']},$B$1))`)).setNumberFormat(FMT.euro).setFontWeight('bold');
+  sh.getRange('H1').setFormula(loc_(`=IF($B$1="","",SUMIFS(${col('Factura')},${aceptados}))`)).setNumberFormat(FMT.euro).setFontWeight('bold');
 
-  // [columna inicial, título, cabeceras, fórmula]
-  const elegir = (hoja, cols) => cols.map(h => indice_(hoja, h)).join(',');
+  // [columna inicial, título, cabeceras, fórmula]. Presupuestos y facturas: los de sus trabajos (el enlace, como texto).
+  const elegir = cols => cols.map(h => indice_(HOJA.TRAB, h)).join(',');
+  const ultT = colLetra_(ESQUEMA[HOJA.TRAB].cabeceras.length), deCliente = `${col('Cliente')}=$B$1`;
+  const trabajos = (cols, cond, orden) => `=IFERROR(SORT(CHOOSECOLS(FILTER(Trabajos!$A:$${ultT},${cond}),${elegir(cols)}),${orden},FALSE),"")`;
   const secciones = [
     [1, 'Datos', ['Campo', 'Valor'], null],
-    [4, 'Coches', ['Matrícula', 'Coche'], `=IFERROR(CHOOSECOLS(FILTER(Coches!$A$2:$C,Coches!$${cc['Cliente']}$2:$${cc['Cliente']}=$B$1),${elegir(HOJA.COCHES, ['Matrícula', 'Coche'])}),"")`],
+    [4, 'Coches', ['Matrícula', 'Coche'], `=IFERROR(CHOOSECOLS(FILTER(Coches!$A$2:$C,Coches!$${cc['Cliente']}$2:$${cc['Cliente']}=$B$1),${['Matrícula', 'Coche'].map(h => indice_(HOJA.COCHES, h)).join(',')}),"")`],
     [7, 'Trabajos', ['Nº trabajo', 'Mes', 'Matrícula', 'Coche', 'Recambios', 'Factura', 'Pagado'],
-      `=IFERROR(SORT(CHOOSECOLS(FILTER(Trabajos!$A:$${t['Avisos']},Trabajos!$${t['Cliente']}:$${t['Cliente']}=$B$1),${elegir(HOJA.TRAB, ['Nº trabajo', 'Mes', 'Matrícula', 'Coche', 'Recambios', 'Factura', 'Pagado'])}),1,FALSE),"")`],
-    [15, 'Presupuestos', ['Nº', 'Fecha', 'Matrícula', 'Total', 'Estado', 'PDF'],
-      `=IFERROR(SORT(CHOOSECOLS(FILTER(Presupuestos!$A:$${p['Enlace PDF']},Presupuestos!$${p['Cliente']}:$${p['Cliente']}=$B$1),${elegir(HOJA.PRES, ['Nº', 'Fecha', 'Matrícula', 'Total', 'Estado', 'Enlace PDF'])}),2,FALSE),"")`],
-    [22, 'Facturas', ['Nº', 'Fecha', 'Matrícula', 'Total', 'PDF'],
-      `=IFERROR(SORT(CHOOSECOLS(FILTER(Facturas!$A:$${fa['Enlace PDF']},Facturas!$${fa['Cliente']}:$${fa['Cliente']}=$B$1),${elegir(HOJA.FACTS, ['Nº', 'Fecha', 'Matrícula', 'Total', 'Enlace PDF'])}),2,FALSE),"")`],
+      trabajos(['Nº trabajo', 'Mes', 'Matrícula', 'Coche', 'Recambios', 'Factura', 'Pagado'], deCliente, 1)],
+    [15, 'Presupuestos', ['Nº', 'Mes', 'Matrícula', 'Estado', 'PDF'],
+      trabajos(['Presupuesto', 'Mes', 'Matrícula', 'Estado', 'Enlace presupuesto'], `${deCliente},${col('Presupuesto')}<>""`, 1)],
+    [22, 'Facturas', ['Nº', 'Mes', 'Matrícula', 'Total', 'PDF'],
+      trabajos(['Nº factura', 'Mes', 'Matrícula', 'Factura', 'Enlace factura'], `${deCliente},${col('Nº factura')}<>""`, 1)],
   ];
   secciones.forEach(([c, titulo, cabs, f]) => {
     sh.getRange(3, c).setValue(titulo).setFontWeight('bold').setFontSize(11);
+    sh.getRange(4, c, 1, 6).clearContent().setBackground(null);
     sh.getRange(4, c, 1, cabs.length).setValues([cabs]).setBackground(cab).setFontColor('#ffffff').setFontWeight('bold');
     sh.getRange(5, c, 1, cabs.length).clearContent();
     if (f) sh.getRange(5, c).setFormula(loc_(`=IF($B$1="","",${f.slice(1)})`));  // sin cliente, vacío: si no, FILTER saca las filas sin cliente
@@ -605,12 +580,18 @@ function montarFicha_() {
   sh.getRange(5, 1, campos.length, 2).setValues(campos.map((h, i) => [h,
     loc_(`=IF($B$1="","",IFERROR(INDEX(Clientes!$${lc[h]}:$${lc[h]},MATCH($B$1,Clientes!$${lc['Nombre']}:$${lc['Nombre']},0))&"","⚠ No está en Clientes"))`)]));
   [[1, 110], [2, 200], [3, 20], [4, 95], [5, 140], [6, 20], [7, 85], [8, 50], [9, 90], [10, 130], [11, 90], [12, 90], [13, 60], [14, 20],
-    [15, 105], [16, 90], [17, 90], [18, 90], [19, 90], [20, 280], [21, 20], [22, 105], [23, 90], [24, 90], [25, 90], [26, 280]].forEach(([c, w]) => ancho_(sh, c, w));
+    [15, 105], [16, 60], [17, 90], [18, 100], [19, 280], [20, 20], [21, 20], [22, 105], [23, 60], [24, 90], [25, 90], [26, 280]].forEach(([c, w]) => ancho_(sh, c, w));
   sh.getRange('I5:J1000').setNumberFormat(FMT.euro);
-  // Presupuestos (O:T) y Facturas (V:Z). Q y S tenían formato de fecha y de euros cuando aquí estaba la pestaña única.
-  ['Q', 'S'].forEach(c => sh.getRange(`${c}5:${c}1000`).setNumberFormat(FMT.texto));
-  ['P', 'W'].forEach(c => sh.getRange(`${c}5:${c}1000`).setNumberFormat(FMT.fecha));
-  ['R', 'Y'].forEach(c => sh.getRange(`${c}5:${c}1000`).setNumberFormat(FMT.euro));
+  ['P', 'Q', 'R', 'S', 'T', 'W', 'X'].forEach(c => sh.getRange(`${c}5:${c}1000`).setNumberFormat(FMT.texto));
+  sh.getRange('Y5:Y1000').setNumberFormat(FMT.euro);
+  // Pagado (M) y Estado del trabajo (R), con los mismos colores que en Trabajos.
+  ponerReglas_(sh, [
+    regla_(sh, 'M5:M1000', '=$M5=TRUE', ESTILO_ESTADO.hecho),
+    regla_(sh, 'M5:M1000', '=$M5=FALSE', ESTILO_ESTADO.pendiente),
+    regla_(sh, 'R5:R1000', `=$R5="${ESTADO.PRESUPUESTO}"`, ESTILO_ESTADO.pendiente),
+    regla_(sh, 'R5:R1000', `=$R5="${ESTADO.RECHAZADO}"`, ESTILO_ESTADO.anulado),
+  ], f => /^=\$S5=/.test(f));
+  ['M', 'R'].forEach(c => sh.getRange(`${c}5:${c}1000`).setHorizontalAlignment('center'));
   fijarFilas_(sh, 4);
 }
 
@@ -718,7 +699,7 @@ function montarCuadre_() {
     const desde = `DATE(${A},${mes},${q === 1 ? 1 : 16})`, hasta = q === 1 ? `DATE(${A},${mes},15)` : `EOMONTH(DATE(${A},${mes},1),0)`;
     const rangoFecha = c => `${c},">="&${desde},${c},"<="&${hasta}`;
     const fA = `Albaranes!$${a['Fecha albarán']}:$${a['Fecha albarán']}`;
-    const recambios = `=SUMIFS(Albaranes!$${a['Precio con IVA']}:$${a['Precio con IVA']},Albaranes!$${a['Proveedor']}:$${a['Proveedor']},"RM",${rangoFecha(fA)})`;
+    const recambios = `=SUMIFS(Albaranes!$${a['Precio con IVA']}:$${a['Precio con IVA']},Albaranes!$${a['Proveedor']}:$${a['Proveedor']},"RM",Albaranes!$${a['Tipo']}:$${a['Tipo']},"<>${TIPO.SOLICITUD}",${rangoFecha(fA)})`;
     const abonado = `=SUMIFS(${CONIVA_},${ESTADO_},"Abonada",${rangoFecha(FECHA_)})+SUMIFS(${CONIVA_},${ESTADO_},"Sin solicitar",${rangoFecha(FECHA_)})`;
     const crit = `'Facturas RM'!$${f['Año']}:$${f['Año']},${A},'Facturas RM'!$${f['Mes']}:$${f['Mes']},${mes},'Facturas RM'!$${f['Quincena']}:$${f['Quincena']},${q}`;
     const totalFactura = `=IF(COUNTIFS(${crit})=0,"",SUMIFS('Facturas RM'!$${f['Total']}:$${f['Total']},${crit}))`;
@@ -746,9 +727,13 @@ function montarCuadre_() {
   ponerReglas_(sh, [regla_(sh, `${colLetra_(pc)}5:${colLetra_(pv)}5`, `=${colLetra_(pv)}5>0`, COLORES.aviso)]);
 }
 
+/** Sólo si falta alguno o hay repetidos: crearlos cuesta segundos en cada actualización de la hoja. */
 function instalarTriggers_() {
-  const ss = ss_();
-  ScriptApp.getProjectTriggers().forEach(t => { if (['alEditar', 'alAbrir', 'alCambiar'].indexOf(t.getHandlerFunction()) >= 0) ScriptApp.deleteTrigger(t); });
+  const ss = ss_(), nombres = ['alEditar', 'alAbrir', 'alCambiar'];
+  const actuales = ScriptApp.getProjectTriggers().filter(t => nombres.indexOf(t.getHandlerFunction()) >= 0);
+  const de = n => actuales.filter(t => t.getHandlerFunction() === n && t.getTriggerSourceId() === ss.getId()).length;
+  if (actuales.length === nombres.length && nombres.every(n => de(n) === 1)) return;
+  actuales.forEach(t => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('alEditar').forSpreadsheet(ss).onEdit().create();
   ScriptApp.newTrigger('alCambiar').forSpreadsheet(ss).onChange().create();  // filas insertadas o borradas (no disparan onEdit)
   ScriptApp.newTrigger('alAbrir').forSpreadsheet(ss).onOpen().create();

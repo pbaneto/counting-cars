@@ -8,29 +8,32 @@ el resto son fórmulas de la hoja. Diseñado para que sea sencillo de entender y
 
 | Pestaña | Qué es |
 |---|---|
-| **Albaranes** | Una fila por albarán (escaneado o a mano). Suma su precio al *trabajo* sin pagar de esa matrícula, o abre uno nuevo. |
-| **Trabajos** | Un trabajo = una reparación de un coche. Nº = último dígito + letras + contador (`7853KCC` → `3KCC-1`). Recambios y beneficio salen por fórmula. Puede haber varios trabajos sin pagar del mismo coche. |
-| **Piezas** | Líneas de cada albarán, cada una con un **ID** fijo. El check **Reembolso** resta esa pieza del precio facturable del albarán y del trabajo. **Abonada a mano** (fecha): RM la ha abonado por otra vía. |
+| **Albaranes** | Una fila por albarán (escaneado o a mano). Con matrícula, va al *trabajo* abierto de ese coche (sin pagar, sin facturar y no rechazado) o abre uno nuevo; sin matrícula no se asigna. **Tipo**: *Compra* o *Solicitud* (pedido de precio de RM, nº de 15 dígitos; no es gasto). |
+| **Trabajos** | Un trabajo = una reparación de un coche. Nº = último dígito + letras + contador (`7853KCC` → `3KCC-1`). Recambios y beneficio salen por fórmula. **Estado**: *Presupuesto* (sólo solicitudes: no cuenta en el Resumen), *Aceptado* (en cuanto llega una compra) o *Rechazado* (a mano). **Factura** = la factura emitida; si no hay, **Factura a mano** (lo que se escribe en Factura va ahí); si no, el total del presupuesto. **Presupuesto** y **Nº factura** son enlaces a sus PDF. Un trabajo tiene como mucho un presupuesto y una factura activa. |
+| **Piezas** | Líneas de cada albarán y las escritas en un presupuesto (Origen *Presupuesto*), cada una con un **ID** fijo y su **Nº trabajo**. Es también el presupuesto: **Precio cliente unitario**, **Concepto cliente** / **Cantidad cliente** (lo que se cobra, sin tocar lo comprado), **No cobrar** y **Sustituida por** (la solicitud que pasó a compra). El check **Reembolso** resta esa pieza del precio facturable del albarán y del trabajo. **Abonada a mano** (fecha): RM la ha abonado por otra vía. |
 | **Abonos** | **Informe**: se rehace solo desde Piezas y Líneas RM, no se edita. Piezas pedidas y abonos de RM (`Abonada` / `Abonada (a mano)` / `Sin abonar` / `Sin solicitar`) desde la fecha `ABONOS_DESDE` de Config (lo pendiente sale siempre), lo más reciente arriba. El nº de albarán es un enlace a su PDF (también en Piezas). |
 | **Cuadre RM** | Por quincena: albaranes RM ↔ abonado ↔ factura RM (el año, en B1); y lo pendiente de RM. |
 | **Coches** | Matrícula, cliente y coche (se rellena a mano). |
 | **Resumen** | Ingresos, recambios y beneficio por mes, gastos fijos y gráficos anuales. |
 | **Clientes** | Un cliente por fila: su **Nombre** es el texto de la columna Cliente de Coches (así un cliente tiene varios coches); NIF, dirección… para facturar. Un cliente nuevo escrito en Coches se añade solo. |
 | **Ficha cliente** | Se elige el cliente en B1 y salen sus datos, coches, trabajos, presupuestos y facturas (con su PDF) y lo pendiente de cobro. Sólo fórmulas. |
-| **Presupuestos**, **Facturas** | Una fila por documento. *Líneas documento* (oculta): las líneas de los dos (concepto, cantidad, precio, dto; importe e IVA son fórmulas). |
+| **Líneas factura** | Libro de facturas: una fila por línea emitida (nº, fecha, trabajo, matrícula, cliente, importes y PDF), también las anuladas. Se escribe al emitir y queda protegida. |
+| *… (archivo)* | Pestañas ocultas de la versión anterior (Presupuestos, Facturas, Líneas documento). No se usan; se guardan tal cual. |
 | *Facturas RM, Líneas RM* | Datos leídos de las facturas quincenales (una fila por línea) y de los albaranes de abono escaneados. En cada abono, **ID pieza** = la pieza abonada (se pone sola; se corrige a mano, `NO` = de ninguna). |
 | *Config, Registro, Diagnóstico* | Ajustes, historial de incidencias y buscador de problemas. |
 
-**Ctrl+Alt+Shift+1** (Mac: ⌘+⌥+⇧+1), en cualquier pestaña de datos, salta a la primera fila libre (a la Matrícula si la tiene). **Ctrl+Alt+Shift+2** = Nuevo presupuesto (con la fila del trabajo seleccionada), **Ctrl+Alt+Shift+3** = Editar líneas del presupuesto seleccionado, **Ctrl+Alt+Shift+4** = Generar PDF (en Presupuestos, Facturas o Líneas documento).
+**Ctrl+Alt+Shift+1** (Mac: ⌘+⌥+⇧+1), en cualquier pestaña, salta a la primera fila libre (a la Matrícula si la tiene; en un presupuesto abierto, a Concepto). **Ctrl+Alt+Shift+2** = Abrir presupuesto, **3** = Generar PDF del presupuesto, **4** = Emitir factura (con una fila de Trabajos, o desde la pestaña del presupuesto).
 
-Presupuestos y facturas (menú **Counting Cars**):
+Presupuestos y facturas (menú **Counting Cars**). Un trabajo = un presupuesto; sus líneas son sus filas de Piezas:
 
-1. **Nuevo presupuesto** con una fila de Trabajos seleccionada: líneas con las piezas de sus albaranes **sin** las de Reembolso (precio = PVP de tarifa, o coste + `MARGEN_PIEZAS`) y una de mano de obra (`PRECIO_HORA`). Nº `P-2026-0001`.
-2. *Líneas documento* está oculta: se abre al crear el presupuesto o con **Editar líneas del presupuesto** (en Presupuestos), filtrada por ese presupuesto (sus líneas y las filas vacías, para añadir más; una línea nueva sin nº recibe el del presupuesto); arriba, el total sin IVA, el IVA y el total con IVA de las líneas que se ven. Se retocan precios (sin IVA), cantidades o descuentos y **Generar PDF** (desde la misma pestaña, con cualquier celda seleccionada) lo guarda en `Drive/Taller/Presupuestos/<año>`, vuelve a Presupuestos y enseña el PDF en una vista previa (con un enlace para abrirlo en otra pestaña) (se puede regenerar: el PDF anterior va a la papelera). El filtro se pone al final de cada acción (después de escribir), por la regla de los filtros de abajo; la pestaña se vuelve a ocultar al abrir la hoja y al generar el PDF o emitir la factura.
-3. **Emitir factura** sobre el presupuesto: nº correlativo sin huecos `F-2026-0001` (con bloqueo), líneas copiadas, totales y datos del cliente guardados como valores, fila en *Facturas*, PDF en `Drive/Taller/Facturas/<año>`, total en la columna Factura del trabajo (sólo si estaba vacía) y filas protegidas (con aviso). Una factura emitida no se regenera ni se renumera: si hay un error, rectificativa.
-   PDF: cliente a la izquierda y taller a la derecha, líneas con su IVA y total, y al pie sólo «Pago por transferencia a `TALLER_IBAN`». El presupuesto no lleva título; la factura, «FACTURA». El IVA total es la suma del de cada línea.
-4. **Anular factura** (en Facturas; para una emitida por error que no ha llegado al cliente): la fila se queda con su nº y Estado «Anulada» (la numeración no tiene huecos), el PDF va a la papelera, el presupuesto vuelve a «Emitido» sin factura y se vacía la columna Factura del trabajo si tenía ese total. El flujo de n8n que sube las emitidas a Box la quita de Box si sigue en `EMITIDAS/PENDIENTES`.
-5. Datos del taller, series y carpetas: claves `TALLER_*`, `SERIE_*`, `CARPETA_FACTURAS` / `CARPETA_PRESUPUESTOS` en Config.
+1. **Abrir presupuesto** (con la fila del trabajo seleccionada en Trabajos, Albaranes o Piezas): abre la pestaña **Presupuesto <nº trabajo>**; se pueden tener varias abiertas a la vez. Salen las piezas del trabajo **sin** las de Reembolso ni las de «No cobrar» (precio = PVP de tarifa; si no hay, lo que costó) y, la primera vez, una de mano de obra (`PRECIO_HORA`). Un albarán sin piezas sale como una línea con su importe hasta que llegan sus piezas.
+2. Lo que se escribe en la pestaña se guarda al momento en Piezas: precio, concepto o cantidad; una fila nueva es una línea escrita en el presupuesto; quitar una línea comprada la pasa a «No cobrar» (vuelve al deshacer). Un albarán nuevo del trabajo aparece solo en las pestañas abiertas. Las notas del panel van a **Notas presupuesto** (salen en el PDF).
+3. **Generar PDF del presupuesto**: la primera vez le da nº `P-2026-0001` (nunca se reutiliza); después rehace el mismo archivo en `Drive/Taller/Presupuestos/<año>`.
+4. **Emitir factura**: nº correlativo sin huecos `F-2026-0001` (con bloqueo), líneas copiadas en *Líneas factura* con los datos del cliente, PDF en `Drive/Taller/Facturas/<año>`, Nº factura y enlace en el trabajo (que pasa a Aceptado) y filas protegidas. Una factura emitida no se regenera ni se renumera: si hay un error, rectificativa. Un trabajo facturado ya no abre su presupuesto.
+   PDF: cliente a la izquierda y taller a la derecha, líneas con su IVA y total, y al pie sólo «Pago por transferencia a `TALLER_IBAN`». El presupuesto no lleva título; la factura, «FACTURA».
+5. **Anular factura** (fila de Trabajos o de Líneas factura; para una emitida por error que no ha llegado al cliente): sus líneas se quedan con su nº y Estado «Anulada» (la numeración no tiene huecos), el PDF va a la papelera y el trabajo vuelve a su presupuesto. El flujo de n8n que sube las emitidas a Box la quita de Box si sigue en `EMITIDAS/PENDIENTES`.
+6. Solicitud de precio → compra: la pieza comprada con la misma referencia sustituye a la pedida y se queda con su precio (o su «No cobrar»).
+7. Datos del taller, series y carpetas: claves `TALLER_*`, `SERIE_*`, `CARPETA_FACTURAS` / `CARPETA_PRESUPUESTOS` en Config.
 
 Reglas clave:
 
@@ -61,6 +64,7 @@ src/            Código de Apps Script (se sube con clasp)
   Config.js     Pestañas, columnas y valores por defecto
   Formulas.js   Fórmulas de las columnas automáticas
   Setup.js      Prepara la hoja (idempotente) · Triggers.js  Menú y edición manual
+  Presupuestos.js  Presupuestos (pestañas, PDF) y facturas · Migracion.js  Paso a la 32.0.0
   Albaranes.js Facturas.js Abonos.js Resumen.js Diagnostico.js Seed.js ...
 tests/          Pruebas (node --test): lógica + flujos completos con un simulador de Apps Script
 tools/          probar-gemini.js (probar el prompt con un PDF real), generar-private.py

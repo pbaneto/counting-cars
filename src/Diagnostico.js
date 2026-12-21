@@ -40,7 +40,7 @@ function diagnostico() {
       const num = normAlbaran(f.v['Nº albarán']);
       if (f.v['Reembolso'] === true && !num) add('ERROR', HOJA.PIEZAS, f.fila, 'Reembolso marcado sin nº de albarán');
       if (num && !numsAlb[num]) add('AVISO', HOJA.PIEZAS, f.fila, `El albarán ${num} no está en Albaranes`);
-      if (f.v['Reembolso'] === true && f.v['Precio descontado sin IVA'] === '') add('ERROR', HOJA.PIEZAS, f.fila, 'Reembolso marcado sin precio');
+      if (f.v['Reembolso'] === true && f.v['Precio sin IVA'] === '') add('ERROR', HOJA.PIEZAS, f.fila, 'Reembolso marcado sin precio');
     });
 
     // Facturas y líneas

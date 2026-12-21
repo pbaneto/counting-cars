@@ -10,7 +10,7 @@ const vm = require('vm');
 
 const SRC = path.join(__dirname, '..', 'src');
 const ORDEN = ['Config', 'Version', 'Logic', 'Prompts', 'Sheets', 'Log', 'Formulas', 'Drive', 'Gemini', 'Trabajos', 'Piezas', 'Albaranes', 'Facturas', 'Abonos',
-  'Triggers', 'Setup', 'Resumen', 'Diagnostico', 'Seed', 'Plantilla', 'Documentos'];
+  'Triggers', 'Setup', 'Resumen', 'Diagnostico', 'Seed', 'Plantilla', 'Presupuestos', 'Migracion'];
 
 function chain() {
   const f = function () { return p; };
@@ -131,7 +131,7 @@ class Filtro {
 
 class Hoja {
   constructor(ss, name, id) {
-    this.ss = ss; this.name = name; this.id = id; this.grid = new Map(); this.maxRows = 1000; this.validacionesLimpiadas = []; this.validaciones = new Map(); this.combinadas = []; this.reglas = []; this.autoajustes = []; this.filasOcultas = new Set(); this.anchos = {};
+    this.ss = ss; this.name = name; this.id = id; this.grid = new Map(); this.maxRows = 1000; this.validacionesLimpiadas = []; this.validaciones = new Map(); this.combinadas = []; this.reglas = []; this.autoajustes = []; this.filasOcultas = new Set(); this.anchos = {}; this.ocultas = []; this.imagenes = [];
     this.filtro = null;
     return new Proxy(this, { get: (t, k, rcv) => (k in t || typeof k === 'symbol' ? Reflect.get(t, k, t) : chain()) });
   }
@@ -158,7 +158,9 @@ class Hoja {
     } else if (v === '' || v == null) this.grid.delete(r + ',' + c);
     else this.grid.set(r + ',' + c, { v, f: '' });
   }
-  getName() { return this.name; } getSheetId() { return this.id; }
+  getImages() { return this.imagenes.map(img => Object.assign(img, { remove: () => { this.imagenes = this.imagenes.filter(x => x !== img); } })); }
+  insertImage(blob, c, r) { const img = { blob, c, r, script: '', setWidth() { return img; }, setHeight() { return img; }, assignScript(f) { img.script = f; return img; } }; this.imagenes.push(img); return img; }
+  getName() { return this.name; } setName(n) { this.name = n; return this; } getSheetId() { return this.id; } getIndex() { return this.ss.sheets.indexOf(this) + 1; }
   activate() { this.ss.activa = this; this.oculto = false; return this; }
   hideSheet() { this.oculto = true; if (this.ss.activa === this) this.ss.activa = this.ss.sheets.find(x => !x.oculto); return this; }
   showSheet() { this.oculto = false; return this; }
@@ -237,6 +239,7 @@ class Hoja {
   autoResizeColumns(c, n) { this.autoajustes.push([c, n]); for (let x = c; x < c + n; x++) this.anchos[x] = 60; return this; }
   getColumnWidth(c) { return this.anchos[c] || 100; }
   setColumnWidth(c, w) { this.anchos[c] = w; return this; }
+  showColumns(c, n) { this.ocultas = (this.ocultas || []).filter(x => x < c || x >= c + (n || 1)); }
   hideColumns(c, n) { this.ocultas = this.ocultas || []; for (let x = c; x < c + (n || 1); x++) if (!this.ocultas.includes(x)) this.ocultas.push(x); }
   /** Borra la columna c y mueve a la izquierda todo lo que está a su derecha, como Sheets. */
   deleteColumn(c) {
@@ -250,6 +253,7 @@ class Hoja {
     this.grid = nuevo;
     this.ss.io.escrito = true;
   }
+  appendRow(fila) { let m = 0; this.grid.forEach((x, k) => { const r = Number(k.split(',')[0]); if (r > m) m = r; }); fila.forEach((v, i) => this.put(m + 1, i + 1, v)); return this; }
   getLastRow() { this.ss.io.leer(`${this.name}.getLastRow`); let m = 0; this.grid.forEach((x, k) => { const r = Number(k.split(',')[0]); if (r > m) m = r; }); return m; }
   getMaxColumns() { return Math.max(26, this.getLastColumn()); }
   getLastColumn() { let m = 0; this.grid.forEach((x, k) => { const c = Number(k.split(',')[1]); if (c > m) m = c; }); return m; }
@@ -290,8 +294,11 @@ function crearEntorno(opts = {}) {
   };
   ss.getSheets = () => ss.sheets;
   ss.getSheetByName = n => ss.sheets.find(s => s.name === n) || null;
-  ss.insertSheet = n => { const s = new Hoja(ss, n, idSeq++); ss.sheets.push(s); return s; };
-  ss.deleteSheet = s => { ss.sheets = ss.sheets.filter(x => x !== s); };
+  ss.insertSheet = (n, i) => {
+    if (ss.sheets.some(x => x.name === n)) throw new Error(`Ya existe una hoja con el nombre "${n}".`);
+    const s = new Hoja(ss, n, idSeq++); ss.sheets.splice(i == null ? ss.sheets.length : i, 0, s); ss.activa = s; return s;
+  };
+  ss.deleteSheet = s => { ss.sheets = ss.sheets.filter(x => x !== s); if (ss.activa === s) ss.activa = ss.sheets.find(x => !x.oculto); };
   ss.insertSheet('Hoja 1');
 
   // Drive simulado
@@ -310,6 +317,7 @@ function crearEntorno(opts = {}) {
   const mkFile = (id, nombre, mime, carpetaId) => {
     const file = { id, nombre, carpeta: carpetaId, getId: () => id, getName: () => nombre, getMimeType: () => mime,
       getBlob: () => ({ getContentType: () => mime, getBytes: () => Object.assign([1, 2, 3], { nombre }) }),
+      isTrashed: () => !!file.papelera, getDateCreated: () => file.creado || new Date(),
       setTrashed(v) { file.papelera = v; if (v) carpetas[file.carpeta].ficheros = carpetas[file.carpeta].ficheros.filter(x => x !== file); },
       moveTo(dest) { carpetas[file.carpeta].ficheros = carpetas[file.carpeta].ficheros.filter(x => x !== file); dest.ficheros.push(file); file.carpeta = dest.id; } };
     archivos[id] = file; carpetas[carpetaId].ficheros.push(file); return file;
@@ -324,15 +332,18 @@ function crearEntorno(opts = {}) {
       newRichTextValue: () => { const v = { texto: '', url: null, enlaces: [], setText(t) { v.texto = t; return v; },
         setLinkUrl(a, b, c) { if (c === undefined) v.url = a; else v.enlaces.push({ texto: v.texto.slice(a, b), url: c }); return v; }, build() { return v; } }; return v; },
       ProtectionType: { RANGE: 'RANGE' }, InterpolationType: { NUMBER: 'NUMBER' }, BorderStyle: { SOLID_MEDIUM: 'SOLID_MEDIUM' }, CopyPasteType: { PASTE_FORMAT: 'F', PASTE_DATA_VALIDATION: 'V' }, Dimension: { ROWS: 'ROWS', COLUMNS: 'COLUMNS' }, getUi: () => ({ alert: (a, b) => { log.alerts.push([a, b]); return log.respuestaAlert || 'OK'; }, showModalDialog: (h, t) => { if (log.sinPermisoDialogos) throw new Error('No tienes permiso para llamar a Ui.showModalDialog. Permisos necesarios: https://www.googleapis.com/auth/script.container.ui'); log.dialogos.push([t, h.contenido]); }, createMenu: chain,
-        prompt: () => ({ getSelectedButton: () => (log.respuestaPrompt ? 'OK' : 'CANCEL'), getResponseText: () => log.respuestaPrompt || '' }), ButtonSet: { OK: 1, OK_CANCEL: 2 }, Button: { OK: 'OK' } }) },
+        prompt: () => ({ getSelectedButton: () => (log.respuestaPrompt ? 'OK' : 'CANCEL'), getResponseText: () => log.respuestaPrompt || '' }), ButtonSet: { OK: 1, OK_CANCEL: 2, YES_NO_CANCEL: 3 }, Button: { OK: 'OK', YES: 'YES', NO: 'NO', CANCEL: 'CANCEL', CLOSE: 'CLOSE' } }) },
+    Drive: { Files: { update: (meta, id, blob) => { const f = archivos[id]; f.contenido = blob.contenido; f.nombre = meta.name; f.versiones = (f.versiones || 1) + 1; return f; } } },
     DriveApp: { getFolderById: id => { if (!carpetas[id]) throw new Error('carpeta inexistente ' + id); return carpetas[id]; },
       getFileById: id => archivos[id], getRootFolder: () => carpetas.PADRE,
-      getFoldersByName: n => { const l = Object.values(carpetas).filter(x => x.nombre === n); let i = 0; return { hasNext: () => i < l.length, next: () => l[i++] }; } },
+      getFoldersByName: n => { const l = Object.values(carpetas).filter(x => x.nombre === n); let i = 0; return { hasNext: () => i < l.length, next: () => l[i++] }; },
+      searchFiles: q => { const t = (/title contains '([^']*)'/.exec(q) || [])[1] || ''; const l = Object.values(archivos).filter(a => !a.papelera && String(a.nombre).includes(t)); let i = 0; return { hasNext: () => i < l.length, next: () => l[i++] }; } },
     HtmlService: { createHtmlOutput: contenido => { const o = { contenido, setWidth: () => o, setHeight: () => o }; return o; } },
     UrlFetchApp: { fetchAll: reqs => reqs.map(r => { log.fetch.push(r); const x = opts.gemini(r); return { getResponseCode: () => x.code || 200, getContentText: () => x.body }; }) },
     Utilities: { formatDate: (d, tz, f) => { const s = new Intl.DateTimeFormat('sv-SE', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d); return f === 'yyyy-MM-dd' ? s : s; },
       base64Encode: b => (b && b.nombre) || 'AAAA', sleep() {},
       // HTML -> PDF simulado: el "PDF" guarda el HTML para poder comprobar lo que lleva.
+      base64Decode: s => Buffer.from(s, 'base64'),
       newBlob: (contenido, mime, nombre) => { const b = { contenido, mime, nombre, getAs(m) { return Object.assign({}, b, { mime: m, getAs: b.getAs, setName: b.setName }); }, setName(n) { this.nombre = n; return this; } }; return b; } },  // el "contenido" de un PDF simulado es su nombre
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty: (k, v) => { props[k] = String(v); }, deleteProperty: k => { delete props[k]; } }) },
     LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) },

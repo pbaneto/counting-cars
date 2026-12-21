@@ -1,24 +1,54 @@
-/** Trabajos: crear y asignar. Un coche puede tener varios trabajos sin pagar a la vez. */
+/** Trabajos: crear y asignar. Un coche puede tener varios trabajos abiertos a la vez. */
 
+/** Un trabajo está cerrado (los albaranes nuevos del coche ya no van a él) si está pagado, facturado o rechazado. */
 function listaTrabajos_(tabTrab) {
   return tabTrab.filas.map(f => ({
-    num: String(f.v['Nº trabajo']).trim(), plate: normPlate(f.v['Matrícula']), pagado: f.v['Pagado'] === true, fila: f.fila,
+    num: String(f.v['Nº trabajo']).trim(), plate: normPlate(f.v['Matrícula']), fila: f.fila,
+    cerrado: f.v['Pagado'] === true || String(f.v['Nº factura'] || '').trim() !== '' || f.v['Estado'] === ESTADO.RECHAZADO,
   }));
 }
 
 /** Crea un trabajo nuevo para la matrícula (nº = último dígito + letras + contador) y devuelve su número. */
-function crearTrabajo_(tabTrab, matricula, fechaISO) {
+function crearTrabajo_(tabTrab, matricula, fechaISO, estado) {
   const num = nextJobNumber(jobPrefix(matricula), tabTrab.filas.map(f => f.v['Nº trabajo']));
   const fecha = fechaISO || hoyISO_();
-  agregarFilas_(tabTrab, [{ 'Nº trabajo': num, 'Mes': mesDe(fecha), 'Quincena': quincenaDe(fecha), 'Matrícula': normPlate(matricula), 'Pagado': false }]);
+  agregarFilas_(tabTrab, [{ 'Nº trabajo': num, 'Mes': mesDe(fecha), 'Quincena': quincenaDe(fecha), 'Matrícula': normPlate(matricula), 'Pagado': false,
+    'Estado': estado || ESTADO.ACEPTADO }]);
   return num;
 }
 
-/** Trabajo sin pagar más reciente de la matrícula; si no hay, crea uno. Devuelve {num, creado}. */
-function asignarTrabajo_(tabTrab, matricula, fechaISO) {
+/**
+ * Trabajo abierto más reciente de la matrícula; si no hay, crea uno (en Presupuesto si lo que llega es una solicitud de
+ * precio). Devuelve {num, creado}.
+ */
+function asignarTrabajo_(tabTrab, matricula, fechaISO, tipo) {
   const abierto = pickOpenJob(matricula, listaTrabajos_(tabTrab));
   if (abierto) return { num: abierto.num, creado: false };
-  return { num: crearTrabajo_(tabTrab, matricula, fechaISO), creado: true };
+  return { num: crearTrabajo_(tabTrab, matricula, fechaISO, tipo === TIPO.SOLICITUD ? ESTADO.PRESUPUESTO : ESTADO.ACEPTADO), creado: true };
+}
+
+/**
+ * Estado de los trabajos según sus albaranes: un trabajo en Presupuesto (o sin estado) con una compra pasa a Aceptado;
+ * sin estado y sólo con solicitudes, Presupuesto; sin estado y nada más, Aceptado. Rechazado no se toca. Una sola
+ * lectura de Albaranes; escribe sólo lo que cambia. Devuelve cuántos ha cambiado.
+ */
+function ponerEstadosTrabajos_(tabTrab, tabAlb) {
+  const compra = new Set(), solicitud = new Set();
+  tabAlb.filas.forEach(f => {
+    const t = String(f.v['Nº trabajo'] || '').trim().toUpperCase();
+    if (t) (f.v['Tipo'] === TIPO.SOLICITUD ? solicitud : compra).add(t);
+  });
+  let n = 0;
+  tabTrab.filas.forEach(f => {
+    const t = String(f.v['Nº trabajo'] || '').trim().toUpperCase(), e = f.v['Estado'];
+    if (!t || e === ESTADO.RECHAZADO || e === ESTADO.ACEPTADO) return;
+    const nuevo = compra.has(t) || String(f.v['Nº factura'] || '').trim() ? ESTADO.ACEPTADO : solicitud.has(t) ? ESTADO.PRESUPUESTO : e || ESTADO.ACEPTADO;
+    if (nuevo === e) return;
+    actualizarFila_(tabTrab, f.fila, { 'Estado': nuevo });
+    if (e) log_('INFO', 'estadoTrabajo', t, `${e} → ${nuevo} (ha llegado un albarán de compra)`);
+    n++;
+  });
+  return n;
 }
 
 /**
@@ -32,29 +62,35 @@ function reasignarAlbaran_(filaAlb, tabTrab, viejo, plate, fechaISO) {
   const numViejo = viejo && String(viejo.v['Nº trabajo']).trim();
   const quedan = viejo ? leerTabla_(HOJA.ALB).filas.filter(f => f.fila !== filaAlb && mismoTrabajo_(f.v['Nº trabajo'], numViejo)).length : 0;
   const accion = !viejo ? 'dejar' : destinoTrabajoViejo({
-    quedan, conCobro: viejo.v['Factura'] !== '' || viejo.v['Pagado'] === true,
-    hayMatricula: !!plate, hayAbierto: !!abierto, abiertoConFactura: !!abierto && filaAbierto.v['Factura'] !== '',
+    quedan, conCobro: cobro_(viejo), conDocumentos: !quedan && tieneDocumentos_(viejo),
+    hayMatricula: !!plate, hayAbierto: !!abierto, abiertoConFactura: !!abierto && cobro_(filaAbierto),
   });
 
   if (accion === 'renombrar') {
     const num = nextJobNumber(jobPrefix(plate), tabTrab.filas.map(f => f.v['Nº trabajo']));
     actualizarFila_(tabTrab, viejo.fila, { 'Nº trabajo': num, 'Matrícula': plate });
     log_('INFO', 'alEditar', `${HOJA.TRAB}!${viejo.fila}`, `Trabajo ${numViejo} corregido: ahora es ${num} (${plate})`);
+    moverDocumentosDeTrabajo_(numViejo, num, plate);
     return num;
   }
   const num = !plate ? '' : abierto ? abierto.num : crearTrabajo_(tabTrab, plate, fechaISO);
   if (accion === 'mover') {
-    actualizarFila_(tabTrab, abierto.fila, { 'Factura': viejo.v['Factura'], 'Pagado': viejo.v['Pagado'] === true });
-    toast_(`La factura y el pagado de ${numViejo} han pasado a ${num}. Compruébalos.`, '🔁 Trabajo corregido', 8);
+    const pasa = { 'Factura a mano': viejo.v['Factura a mano'], 'Pagado': viejo.v['Pagado'] === true, 'Estado': viejo.v['Estado'] || ESTADO.ACEPTADO };
+    ['Nº factura', 'Enlace factura', 'Presupuesto', 'Enlace presupuesto', 'Notas presupuesto'].forEach(h => {
+      if (String(viejo.v[h] || '').trim() && !String(filaAbierto.v[h] || '').trim()) pasa[h] = celdaTrabajo_(tabTrab, viejo.fila, h);
+    });
+    actualizarFila_(tabTrab, abierto.fila, pasa);
+    toast_(`La factura, el presupuesto y el pagado de ${numViejo} han pasado a ${num}. Compruébalos.`, '🔁 Trabajo corregido', 8);
   }
   if (accion === 'mover' || accion === 'borrar') {
+    moverDocumentosDeTrabajo_(numViejo, num, plate);
     sinFiltro_(tabTrab.sh);
     tabTrab.sh.deleteRow(viejo.fila);
     log_('INFO', 'alEditar', HOJA.TRAB, `Trabajo ${numViejo} borrado: se ha quedado sin albaranes` + (accion === 'mover' ? ` (factura y pagado pasan a ${num})` : ''));
   } else if (viejo && quedan) {
     toast_(`${numViejo} sigue con ${quedan} albarán(es). Si también son de otra matrícula, corrígelos.`, '🔁 Trabajo corregido', 8);
   } else if (viejo) {
-    toast_(`${numViejo} se queda sin albaranes y conserva su factura o pagado: revísalo.`, '⚠ Trabajo sin albaranes', 10);
+    toast_(`${numViejo} se queda sin albaranes y conserva su factura, pagado o presupuestos: revísalo.`, '⚠ Trabajo sin albaranes', 10);
   }
   return num;
 }
@@ -72,6 +108,12 @@ function cambiarCocheDeAlbaranes_(numViejo, numNuevo, tabTrab, plate) {
   });
   return Array.from(antes);
 }
+
+/** Lo que hay en la celda: la fórmula si la tiene (los nº con enlace son =HYPERLINK), si no el valor. */
+function celdaTrabajo_(tabTrab, fila, h) { const c = tabTrab.sh.getRange(fila, tabTrab.map[h]); return c.getFormula() || c.getValue(); }
+
+/** ¿Tiene el trabajo un cobro propio que no se puede perder? (factura emitida, importe escrito a mano o pagado). */
+function cobro_(f) { return String(f.v['Nº factura'] || '').trim() !== '' || String(f.v['Factura a mano'] == null ? '' : f.v['Factura a mano']) !== '' || f.v['Pagado'] === true; }
 
 function mismoTrabajo_(a, b) { return String(a).trim().toUpperCase() === String(b).trim().toUpperCase(); }
 

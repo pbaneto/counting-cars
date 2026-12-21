@@ -5,53 +5,62 @@ function alAbrir() {
     .addItem('Procesar albaranes', 'procesarAlbaranes')
     .addItem('Procesar facturas RM', 'procesarFacturasRM')
     .addSeparator()
-    .addItem('Nuevo presupuesto   (Ctrl+Alt+Shift+2)', 'nuevoPresupuesto')
-    .addItem('Editar líneas del presupuesto   (Ctrl+Alt+Shift+3)', 'verLineasDocumento')
-    .addItem('Generar PDF   (Ctrl+Alt+Shift+4)', 'generarPdf')
-    .addItem('Emitir factura', 'emitirFactura')
+    .addItem('Abrir presupuesto   (Ctrl+Alt+Shift+2)', 'abrirPresupuesto')
+    .addItem('Generar PDF del presupuesto   (Ctrl+Alt+Shift+3)', 'generarPdfPresupuesto')
+    .addItem('Emitir factura   (Ctrl+Alt+Shift+4)', 'emitirFactura')
     .addItem('Anular factura', 'anularFactura')
+    .addSeparator()
+    .addItem('Ver ficha del cliente', 'verFichaCliente')
+    .addItem('Actualizar abonos', 'actualizarAbonos')
+    .addItem('Actualizar hoja', 'actualizarHoja')
     .addToUi();
-  // Si se ha subido una versión nueva del código, la hoja se pone al día al abrirla (si nadie más está trabajando).
-  ejecutar_('alAbrir', () => {
-    const lock = LockService.getScriptLock();
-    if (!lock.tryLock(1000)) return;
-    try {
-      if (actualizarHoja_(false)) toast_(`Hoja actualizada a la versión ${VERSION}.`);
-      ocultarLineas_(true);
-    } finally { lock.releaseLock(); }
-  }, true);
+  ejecutar_('alAbrir', () => { if (!hojaAlDia_()) toast_(MSG_ACTUALIZAR_(), '⬆ Versión nueva', 20); }, true);
 }
 
-/** Atajo Ctrl+Alt+Shift+1 (macro de appsscript.json): en la pestaña abierta, primera fila libre (en Matrícula si la tiene). */
+/**
+ * Atajo Ctrl+Alt+Shift+1 (macro de appsscript.json): primera fila libre de la pestaña abierta. En las de datos, la de
+ * la tabla (en Matrícula si la tiene); en la de edición de un presupuesto, en Concepto; en cualquier otra, la fila
+ * siguiente a la última con algo escrito, en la columna seleccionada.
+ */
 function irAFilaLibre() {
   ejecutar_('irAFilaLibre', () => {
     _ss = SpreadsheetApp.getActiveSpreadsheet();  // la abierta en pantalla: activar celdas de una abierta por ID no se ve
-    const nombre = _ss.getActiveSheet().getName(), esq = ESQUEMA[nombre];
-    if (!esq || !esq.entradas) { toast_(`«${nombre}» no tiene filas para rellenar.`); return; }
-    const t = leerTabla_(nombre), col = ['Matrícula'].concat(esq.cabeceras).find(h => esq.entradas.indexOf(h) >= 0 && t.map[h]);
-    t.sh.getRange(t.libre, t.map[col]).activate();
+    const sh = _ss.getActiveSheet(), esq = ESQUEMA[sh.getName()];
+    if (esq && esq.entradas) {
+      const t = leerTabla_(sh.getName()), col = ['Matrícula'].concat(esq.cabeceras).find(h => esq.entradas.indexOf(h) >= 0 && t.map[h]);
+      t.sh.getRange(t.libre, t.map[col]).activate();
+      return;
+    }
+    const vals = sh.getDataRange().getValues();
+    let ultima = vals.length;
+    while (ultima > 0 && vals[ultima - 1].every(v => v === '' || v == null)) ultima--;
+    const r = sh.getActiveRange(), col = trabajoDePestana_(sh) ? 1 : (r ? r.getColumn() : 1);
+    sh.getRange(ultima + 1, col).activate();
   });
 }
 
 function alEditar(e) {
   if (!e || !e.range) return;
   const sh = e.range.getSheet(), nombre = sh.getName();
-  if ([HOJA.ALB, HOJA.TRAB, HOJA.PIEZAS, HOJA.COCHES, HOJA.ABONOS, HOJA.LINEAS, HOJA.CLIENTES, HOJA.LDOC].indexOf(nombre) < 0) return;
+  const pestana = /^Presupuesto /.test(nombre);
+  if (!pestana && [HOJA.ALB, HOJA.TRAB, HOJA.PIEZAS, HOJA.COCHES, HOJA.ABONOS, HOJA.LINEAS, HOJA.CLIENTES].indexOf(nombre) < 0) return;
   ejecutar_('alEditar', () => {
     if (e.source) _ss = e.source;  // la hoja ya viene abierta en el evento: evita abrirla otra vez por ID
+    // Con el código nuevo y la hoja sin actualizar, las columnas pueden no ser las que espera el código: no se toca nada.
+    if (!hojaAlDia_()) { toast_(MSG_ACTUALIZAR_(), '⬆ Versión nueva', 15); return; }
     const crono = cronometro_(`alEditar (${nombre})`);
     const lock = LockService.getScriptLock();
     if (!lock.tryLock(20000)) { toast_('Counting Cars está ocupado con otro proceso. Repite la edición en un momento.', '⚠'); return; }
     crono.paso('esperar bloqueo');
     try {
       const r0 = e.range.getRow(), n = Math.min(e.range.getNumRows(), 300), c0 = e.range.getColumn(), nc = e.range.getNumColumns();
-      if (nombre === HOJA.ALB) editarAlbaranes_(r0, n, c0, nc);
+      if (pestana) guardarPestana_(sh);
+      else if (nombre === HOJA.ALB) editarAlbaranes_(r0, n, c0, nc);
       else if (nombre === HOJA.TRAB) editarTrabajos_(r0, n, c0, nc);
       else if (nombre === HOJA.PIEZAS) editarPiezas_(r0, n, c0, nc);
       else if (nombre === HOJA.ABONOS) editarAbonos_(r0, n, c0);
       else if (nombre === HOJA.LINEAS) editarLineas_(r0, n, c0, nc);
       else if (nombre === HOJA.CLIENTES) editarConFormulas_(nombre, r0, n, c0, nc);
-      else if (nombre === HOJA.LDOC) editarLineasDocumento_(r0, n, c0, nc);
       else editarCoches_(r0, n);
       crono.paso(`editar ${nombre}`);
       crono.fin();
@@ -62,26 +71,24 @@ function alEditar(e) {
 /**
  * Trigger INSTALABLE onChange: insertar o borrar filas no dispara onEdit. En Abonos, el resumen de la derecha (que
  * comparte filas con la tabla) se vuelve a montar si se ha movido y la tabla se rehace. Borrar filas de Piezas o de
- * Líneas RM también cambia Abonos. Los cambios hechos por el propio script no disparan este trigger.
+ * Líneas RM también cambia Abonos. Borrar filas en la pestaña de un presupuesto quita esas líneas. Los cambios hechos
+ * por el propio script no disparan este trigger.
  */
 function alCambiar(e) {
   if (!e || ['REMOVE_ROW', 'INSERT_ROW'].indexOf(e.changeType) < 0) return;
   const activa = e.source && e.source.getActiveSheet(), nombre = activa && activa.getName();
-  if (nombre === HOJA.ABONOS) {
-    ejecutar_('alCambiar', () => {
-      if (e.source) _ss = e.source;
-      conBloqueo_(20, () => revisarAbonosTrasCambioDeFilas_());
-    }, true);
-  } else if (ESQUEMA[nombre]) {
-    // Filas insertadas o borradas encima de la cabecera: leer la tabla la devuelve a su sitio (ver filaCabecera_).
-    ejecutar_('alCambiar', () => {
-      if (e.source) _ss = e.source;
-      conBloqueo_(20, () => {
-        const tab = leerTabla_(nombre);
-        if (e.changeType === 'REMOVE_ROW' && (nombre === HOJA.PIEZAS || nombre === HOJA.LINEAS)) actualizarInformeAbonos_(nombre === HOJA.PIEZAS ? tab : null);
-      });
-    }, true);
-  }
+  if (!nombre || !(nombre === HOJA.ABONOS || ESQUEMA[nombre] || /^Presupuesto /.test(nombre))) return;
+  ejecutar_('alCambiar', () => {
+    if (e.source) _ss = e.source;
+    if (!hojaAlDia_()) return;
+    conBloqueo_(20, () => {
+      if (nombre === HOJA.ABONOS) { revisarAbonosTrasCambioDeFilas_(); return; }
+      if (/^Presupuesto /.test(nombre)) { if (e.changeType === 'REMOVE_ROW') guardarPestana_(activa); return; }
+      // Filas insertadas o borradas encima de la cabecera: leer la tabla la devuelve a su sitio (ver filaCabecera_).
+      const tab = leerTabla_(nombre);
+      if (e.changeType === 'REMOVE_ROW' && (nombre === HOJA.PIEZAS || nombre === HOJA.LINEAS)) actualizarInformeAbonos_(nombre === HOJA.PIEZAS ? tab : null);
+    });
+  }, true);
 }
 
 function tocada_(tab, h, c0, nc) { const c = tab.map[h]; return c >= c0 && c < c0 + nc; }
@@ -90,15 +97,17 @@ function tocada_(tab, h, c0, nc) { const c = tab.map[h]; return c >= c0 && c < c
  * Columnas automáticas (grises): si alguien escribe encima, asegurarFila_ vuelve a poner la fórmula; aquí sólo se avisa.
  * (Antes eran protecciones con aviso, pero Sheets lo sacaba también al cambiar anchos, ordenar, etc.)
  */
-function avisarColumnaAutomatica_(tab, puestas, c0, nc) {
-  const pisadas = puestas.filter(h => tocada_(tab, h, c0, nc));
+function avisarColumnaAutomatica_(tab, puestas, c0, nc, sinAviso) {
+  const pisadas = puestas.filter(h => tocada_(tab, h, c0, nc) && (sinAviso || []).indexOf(h) < 0);
   if (pisadas.length) toast_(`"${pisadas.join('", "')}" se rellena sola: se ha vuelto a poner su fórmula.`, 'Columna automática', 6);
 }
 
 function editarAlbaranes_(r0, n, c0, nc) {
   const tab = leerTabla_(HOJA.ALB), hoy = hoyISO_(), ancho = anchoTabla_(tab);
-  // La matrícula y el proveedor de un albarán salen en Abonos (las piezas de "Otros" no se reclaman a RM).
-  const tocaAbonos = ['Nº albarán', 'Matrícula', 'Proveedor'].some(h => tocada_(tab, h, c0, nc));
+  // La matrícula y el proveedor de un albarán salen en Abonos (las piezas de "Otros" no se reclaman a RM). Su trabajo,
+  // importe y tipo, en el presupuesto del trabajo (las piezas van con su albarán).
+  const tocaAbonos = ['Nº albarán', 'Matrícula', 'Proveedor', 'Tipo'].some(h => tocada_(tab, h, c0, nc));
+  const tocaPiezas = tocaAbonos || ['Nº trabajo', 'Precio con IVA'].some(h => tocada_(tab, h, c0, nc));
   let trab = null, cochesTab = null;
   // Se carga una sola vez por lote de filas editadas, y sólo si hace falta (alguna fila con matrícula).
   const tabCoches_ = () => cochesTab || (cochesTab = leerTabla_(HOJA.COCHES));
@@ -143,13 +152,15 @@ function editarAlbaranes_(r0, n, c0, nc) {
     if (plate) {
       if (!g('Fecha albarán')) set('Fecha albarán', aFecha_(hoy));
       if (!g('Proveedor')) set('Proveedor', 'RM');
+      if (!g('Tipo')) set('Tipo', tipoAlbaran(num));
     }
 
     if (jobVal === '' || jobVal === 'NUEVO' || cambiaTrabajo) {
       const fecha = aISO_(g('Fecha albarán')) || hoy;
       const antigua = actual ? normPlate(actual.v['Matrícula']) : '';
       const num2 = cambiaTrabajo ? reasignarAlbaran_(r, trab, actual, plate, fecha)
-        : jobVal === 'NUEVO' ? crearTrabajo_(trab, plate, fecha) : asignarTrabajo_(trab, plate, fecha).num;
+        : jobVal === 'NUEVO' ? crearTrabajo_(trab, plate, fecha, g('Tipo') === TIPO.SOLICITUD ? ESTADO.PRESUPUESTO : ESTADO.ACEPTADO)
+        : asignarTrabajo_(trab, plate, fecha, g('Tipo')).num;
       set('Nº trabajo', num2);
       if (cambiaTrabajo) trab = leerTabla_(HOJA.TRAB);
       if (plate) ponerDesplegableTrabajo_(tab, r, trab, plate);
@@ -160,7 +171,15 @@ function editarAlbaranes_(r0, n, c0, nc) {
     if (anadirCoche_(tabCoches_(), plate)) toast_(`${plate} añadida a la pestaña Coches: rellena allí el cliente y el coche.`, '🚗 Coche nuevo', 8);
     else if (!tabCoches_().filas.some(f => normPlate(f.v['Matrícula']) === plate)) toast_(`La matrícula ${plate} no está en la pestaña Coches.`, '⚠ Matrícula desconocida', 8);
   }
-  if (tocaAbonos) { SpreadsheetApp.flush(); actualizarInformeAbonos_(); }
+  if (tocaPiezas) {
+    const tabA = leerTabla_(HOJA.ALB), alb = datosAlbaranes_(tabA);
+    sincronizarPiezas_(undefined, alb);
+    ponerEstadosTrabajos_(leerTabla_(HOJA.TRAB), tabA);
+    SpreadsheetApp.flush();
+    if (tocaAbonos) actualizarInformeAbonos_();
+    const tocados = completarPresupuestos_(leerTabla_(HOJA.PIEZAS), tabA);
+    refrescarPestanas_(tocados.concat(Object.keys(alb).filter(k => alb[k].fila >= r0 && alb[k].fila < r0 + n).map(k => alb[k].trabajo)));
+  }
 }
 
 function editarTrabajos_(r0, n, c0, nc) {
@@ -177,8 +196,18 @@ function editarTrabajos_(r0, n, c0, nc) {
     };
     const plate = normPlate(g('Matrícula'));
     if (String(g('Matrícula')) !== plate) set('Matrícula', plate);
-    if (filaConDatos_(vals)) avisarColumnaAutomatica_(tab, asegurarFila_(tab, r), c0, nc);
+    // Importe escrito a mano en Factura (que es una fórmula): se guarda en «Factura a mano» y vuelve la fórmula.
+    if (tocada_(tab, 'Factura', c0, nc) && filaConDatos_(vals)) {
+      const escrito = g('Factura');
+      if (String(g('Nº factura') || '').trim()) toast_(`Este trabajo ya tiene la factura ${g('Nº factura')}: su importe es el de la factura.`, 'Factura', 8);
+      else if (escrito === '' || Number.isFinite(parseNumber(escrito))) {
+        set('Factura a mano', escrito === '' ? '' : parseNumber(escrito));
+        toast_(escrito === '' ? 'Importe a mano quitado: Factura vuelve a ser el total del presupuesto.' : 'Importe guardado. Para volver al total del presupuesto, borra la celda.', 'Factura', 6);
+      }
+    }
+    if (filaConDatos_(vals)) avisarColumnaAutomatica_(tab, asegurarFila_(tab, r), c0, nc, ['Factura']);
     if (!plate) continue;
+    if (g('Estado') === '') set('Estado', ESTADO.ACEPTADO);
     const numAntes = String(g('Nº trabajo')).trim();
     const otros = () => tab.filas.filter(f => f.fila !== r).map(f => f.v['Nº trabajo']);
     if (numAntes === '') {
@@ -191,6 +220,7 @@ function editarTrabajos_(r0, n, c0, nc) {
         log_('INFO', 'alEditar', `${HOJA.TRAB}!${r}`, `Trabajo ${numAntes} corregido: ahora es ${g('Nº trabajo')} (${plate})`);
       }
       const antes = cambiarCocheDeAlbaranes_(numAntes, g('Nº trabajo'), tab, plate);
+      moverDocumentosDeTrabajo_(numAntes, g('Nº trabajo'), plate);
       tocaAbonos = tocaAbonos || antes.length > 0;
       antes.filter(p => p !== plate).forEach(quitarCocheSinUso_);
       coches = null;
@@ -202,15 +232,16 @@ function editarTrabajos_(r0, n, c0, nc) {
     if (anadirCoche_(coches, plate)) toast_(`${plate} añadida a la pestaña Coches: rellena allí el cliente y el coche.`, '🚗 Coche nuevo', 8);
     else if (!coches.filas.some(f => normPlate(f.v['Matrícula']) === plate)) toast_(`La matrícula ${plate} no está en la pestaña Coches.`, '⚠ Matrícula desconocida', 8);
   }
-  if (tocaAbonos) { SpreadsheetApp.flush(); actualizarInformeAbonos_(); }
+  if (tocaAbonos) { sincronizarPiezas_(); SpreadsheetApp.flush(); actualizarInformeAbonos_(); }
 }
+
+const SIN_ABONOS_ = ['Mes', 'Quincena', 'Fecha', 'Nº trabajo', 'Marca', 'Precio cliente unitario', 'No cobrar', 'Sustituida por', 'Concepto cliente', 'Cantidad cliente', 'Total cliente', 'Avisos'];
 
 /**
  * Primero TODAS las lecturas, luego todas las escrituras y al final se guarda de una vez: en Sheets, una lectura
  * hecha después de escribir espera a que se recalculen las fórmulas que dependen de Piezas (Albaranes, Trabajos,
  * Resumen, Abonos), y eso costaba más de un segundo por edición.
- * Abonos se rehace siempre: cualquier dato de una pieza (precio, referencia, albarán…) puede salir allí. Si no cambia
- * nada, no se escribe.
+ * Abonos se rehace si se toca algo que puede salir allí (precio, referencia, albarán…). Si no cambia nada, no se escribe.
  */
 function editarPiezas_(r0, n, c0, nc) {
   const crono = cronometro_('editarPiezas_');
@@ -225,15 +256,46 @@ function editarPiezas_(r0, n, c0, nc) {
     editadas.push({ r, formulas: formulas[r - desde], vals: Array.from({ length: ancho }, (_, i) => (leida[i] === undefined ? '' : leida[i])) });
   }
   crono.paso(`leer fórmulas de ${editadas.length} fila(s)`);
-  const paraAbonos = leerParaAbonos_(tab, crono);  // con la tabla de Piezas ya leída; se mantiene al día abajo
+  // Lo que sólo cuenta para el presupuesto no cambia Abonos: así esas ediciones van más rápido.
+  const tocaAbonos = Object.keys(tab.map).some(h => SIN_ABONOS_.indexOf(h) < 0 && tocada_(tab, h, c0, nc));
+  const paraAbonos = tocaAbonos ? leerParaAbonos_(tab, crono) : null;  // con la tabla de Piezas ya leída; se mantiene al día abajo
+  const tabAlb = leerTabla_(HOJA.ALB), alb = datosAlbaranes_(tabAlb);
+  crono.paso('leer Albaranes');
 
   editadas.forEach(({ r, vals, formulas: formulasFila }) => {
     const fila = tab.filas.find(f => f.fila === r);
     const g = h => vals[tab.map[h] - 1];
     const set = (h, v) => { sinFiltro_(tab.sh); tab.sh.getRange(r, tab.map[h]).setValue(v); vals[tab.map[h] - 1] = v; if (fila) fila.v[h] = v; };
+    // Pieza comprada fuera de RM: se escriben la matrícula y el precio con IVA, y el albarán se crea solo (albaranDePiezas_).
+    const matEscrita = normPlate(tocada_(tab, 'Matrícula', c0, nc) ? g('Matrícula') : '');
     if (filaConDatos_(vals)) avisarColumnaAutomatica_(tab, asegurarFila_(tab, r, formulasFila), c0, nc);
-    const num = normAlbaran(g('Nº albarán'));
+    if (filaConDatos_(vals) && g('Fecha') === '') set('Fecha', aFecha_(hoy));
+    const v = {};
+    Object.keys(tab.map).forEach(h => { v[h] = g(h); });
+    const precios = preciosPieza(v, Object.keys(tab.map).filter(h => tocada_(tab, h, c0, nc)), cfgNum_('IVA'));
+    if (precios) {
+      if (precios.sin !== parseNumber(g('Precio sin IVA'))) set('Precio sin IVA', precios.sin);
+      if (precios.base !== undefined && precios.base !== parseNumber(g('Precio base'))) set('Precio base', precios.base);
+    }
+    let num = normAlbaran(g('Nº albarán'));
+    if (matEscrita && !num) { num = siguienteAlbaranManual_(); set('Nº albarán', num); }
     if (String(g('Nº albarán')) !== num) { tab.sh.getRange(r, tab.map['Nº albarán']).setNumberFormat('@'); set('Nº albarán', num); }
+    // Sin albarán ni matrícula pero con su trabajo: una línea del presupuesto (mano de obra, otros conceptos).
+    if (!g('Origen') && !num && String(g('Nº trabajo') || '').trim()) set('Origen', ORIGEN.PRESUPUESTO);
+    if (!g('Origen') && (num || g('Descripción') || g('Precio sin IVA') !== '')) set('Origen', ORIGEN.MANUAL);
+    // Pieza escrita a mano sin albarán todavía: «Otros» por defecto (se puede cambiar a RM).
+    if (g('Origen') === ORIGEN.MANUAL && !g('Proveedor') && !alb[num]) set('Proveedor', 'Otros');
+    // El proveedor es del albarán: cambiarlo en una pieza lo cambia en su albarán (y en sus otras piezas).
+    const prov = String(g('Proveedor') || '').trim();
+    if (tocada_(tab, 'Proveedor', c0, nc) && alb[num] && prov && prov !== alb[num].proveedor) {
+      sinFiltro_(tabAlb.sh);
+      tabAlb.sh.getRange(alb[num].fila, tabAlb.map['Proveedor']).setValue(prov);
+      log_('INFO', 'alEditar', `${HOJA.PIEZAS}!${r}`, `Proveedor del albarán ${num}: ${alb[num].proveedor || '—'} → ${prov}`);
+      alb[num].proveedor = prov;
+    }
+    if (matEscrita) { const a = albaranDePiezas_(num, matEscrita, prov); if (a) alb[num] = a; }
+    else if (num && tocada_(tab, 'Nº albarán', c0, nc) && !alb[num])
+      toast_(`El albarán ${num} no está en Albaranes: escribe también la matrícula de la pieza y se crea solo.`, '⚠ Falta la matrícula', 8);
 
     if (tocada_(tab, 'Reembolso', c0, nc)) {
       if (g('Reembolso') === true) {
@@ -241,13 +303,16 @@ function editarPiezas_(r0, n, c0, nc) {
         if (!g('Fecha reembolso')) set('Fecha reembolso', aFecha_(hoy));
       } else set('Fecha reembolso', '');
     }
-    if (!g('Origen') && (num || g('Descripción') || g('Precio descontado sin IVA') !== '')) set('Origen', 'Manual');
   });
   crono.paso(`revisar ${editadas.length} fila(s) editada(s)`);
-  escribirAbonos_(paraAbonos);
-  crono.paso('Abonos');
+  sincronizarPiezas_(tab, alb);
+  crono.paso('matrícula, proveedor y precio con IVA');
+  if (tocaAbonos) { escribirAbonos_(paraAbonos); crono.paso('Abonos'); } else asegurarIdsPiezas_(tab);
+  const trabajos = editadas.map(x => (tab.filas.find(f => f.fila === x.r) || { v: {} }).v['Nº trabajo']);
+  const tocados = completarPresupuestos_(tab, tabAlb);
   SpreadsheetApp.flush();
   crono.paso('guardar cambios y recalcular');
+  refrescarPestanas_(trabajos.concat(tocados));
   crono.fin();
 }
 
@@ -269,7 +334,7 @@ function editarLineas_(r0, n, c0, nc) {
   actualizarInformeAbonos_();
 }
 
-/** Clientes y Líneas documento: una fila escrita a mano recibe sus fórmulas (Coches; Importe e IVA). */
+/** Clientes: una fila escrita a mano recibe sus fórmulas (Coches). */
 function editarConFormulas_(nombre, r0, n, c0, nc) {
   const tab = leerTabla_(nombre);
   for (let r = Math.max(r0, tab.fc + 1); r < r0 + n; r++) {

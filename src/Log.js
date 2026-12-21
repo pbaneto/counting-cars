@@ -15,6 +15,8 @@ function volcarLog_() {
   _buffer = [];
   try {
     const sh = hoja_(HOJA.REG);
+    // Pocas filas: appendRow no lee nada (leer la última fila después de escribir espera a que se recalcule la hoja).
+    if (pend.length <= 3) { pend.forEach(r => sh.appendRow(r)); return; }
     const ini = Math.max(sh.getLastRow(), 1) + 1;
     sh.getRange(ini, 1, pend.length, 5).setValues(pend);
   } catch (e) { Logger.log('No se pudo escribir en Registro: ' + e.message); }
@@ -56,6 +58,20 @@ function cronometro_(nombre) {
     paso(etiqueta) { const ahora = Date.now(); pasos.push(`${etiqueta} ${ahora - t}ms`); t = ahora; },
     fin(extra) { const txt = `⏱ ${nombre}: ${pasos.join(', ')} | total ${Date.now() - t0}ms${extra ? ' | ' + extra : ''}`; console.log(txt); return txt; },
   };
+}
+
+/**
+ * Un solo proceso largo (leer con Gemini) de cada tipo a la vez, sin bloquear la hoja: una marca en las propiedades
+ * con la hora. Si una ejecución se corta sin quitarla (límite de 6 min de Apps Script), caduca a los 7 minutos.
+ */
+function conTurno_(nombre, fn) {
+  const clave = `TURNO_${nombre}`, props = PropertiesService.getScriptProperties();
+  conBloqueo_(10, () => {
+    const desde = Number(props.getProperty(clave)) || 0;
+    if (Date.now() - desde < 7 * 60 * 1000) throw new Error('Ya se están procesando documentos (lo ha pulsado otra persona o sigue el anterior). Espera a que termine.');
+    props.setProperty(clave, String(Date.now()));
+  });
+  try { return fn(); } finally { props.deleteProperty(clave); }
 }
 
 function conBloqueo_(segundos, fn) {

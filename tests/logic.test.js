@@ -7,6 +7,8 @@ test('destinoTrabajoViejo: al corregir la matrícula, el dinero nunca se pierde 
     [{ quedan: 1, conCobro: true, hayMatricula: true, hayAbierto: true, abiertoConFactura: false }, 'dejar'],
     [{ quedan: 0, conCobro: true, hayMatricula: false }, 'dejar'],
     [{ quedan: 0, conCobro: false, hayMatricula: false }, 'borrar'],
+    [{ quedan: 0, conCobro: false, conDocumentos: true, hayMatricula: false }, 'dejar'],
+    [{ quedan: 0, conCobro: false, conDocumentos: true, hayMatricula: true, hayAbierto: true, abiertoConFactura: true }, 'borrar'],
     [{ quedan: 0, conCobro: true, hayMatricula: true, hayAbierto: false }, 'renombrar'],
     [{ quedan: 0, conCobro: false, hayMatricula: true, hayAbierto: false }, 'renombrar'],
     [{ quedan: 0, conCobro: false, hayMatricula: true, hayAbierto: true, abiertoConFactura: true }, 'borrar'],
@@ -33,10 +35,10 @@ test('nextJobNumber usa máximo + 1 y no reutiliza huecos', () => {
 
 test('pickOpenJob: el sin pagar más reciente; coexisten varios', () => {
   const jobs = [
-    { num: '3KCC-1', plate: '1233KCC', pagado: true },
-    { num: '3KCC-2', plate: '1233KCC', pagado: false },
-    { num: '3KCC-3', plate: '1233KCC', pagado: false },
-    { num: '3KCC-1', plate: '4573KCC', pagado: false },
+    { num: '3KCC-1', plate: '1233KCC', cerrado: true },
+    { num: '3KCC-2', plate: '1233KCC', cerrado: false },
+    { num: '3KCC-3', plate: '1233KCC', cerrado: false },
+    { num: '3KCC-1', plate: '4573KCC', cerrado: false },
   ];
   assert.equal(L.pickOpenJob('1233 kcc', jobs).num, '3KCC-3');
   assert.equal(L.pickOpenJob('0000AAA', jobs), null);

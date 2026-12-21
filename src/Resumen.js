@@ -99,7 +99,8 @@ function montarResumen_() {
   for (let m = 1; m <= 12; m++) {
     const r = RES.ini + m - 1, s = d.y26[m - 1];
     const enVivo = m >= d.mesEnVivo;
-    const rango = `${colMes},"${MESES[m - 1]}"`;
+    // Sólo los trabajos aceptados: un presupuesto pendiente o rechazado no es ni gasto ni ingreso del mes.
+    const rango = `${colMes},"${MESES[m - 1]}",Trabajos!$${t['Estado']}:$${t['Estado']},"${ESTADO.ACEPTADO}"`;
     const suma = h => `SUMIFS(Trabajos!$${t[h]}:$${t[h]},${rango})`;
     const rec = enVivo ? `=${suma('Precio - abono')}` : (s[0] || 0);
     const ing = enVivo ? `=${suma('Factura')}` : (s[2] || 0);
